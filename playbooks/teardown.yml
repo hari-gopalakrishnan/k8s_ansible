@@ -69,16 +69,16 @@
       loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
       ignore_errors: true
 
-    - name: Force kill vmware-vmx locally
-      shell: sudo pkill -f vmware-vmx 2>/dev/null; sleep 2; true
-      ignore_errors: true
-
     - name: Destroy local VMs
       shell: >
         export VM_PATH_MASTER={{ vm_path_master }} &&
         export VM_PATH_WORKER={{ vm_path_worker }} &&
         cd {{ playbook_dir }}/.. && vagrant destroy -f {{ local_vagrant_nodes | default([]) | join(" ") }}
       when: local_vagrant_nodes | default([]) | length > 0
+      ignore_errors: true
+
+    - name: Force kill any remaining vmware-vmx locally
+      shell: sudo pkill -9 -f vmware-vmx 2>/dev/null; sleep 2; true
       ignore_errors: true
 
     - name: Remove leftover VM folders locally

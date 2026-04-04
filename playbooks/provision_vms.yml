@@ -177,10 +177,30 @@
       delay: 30
       loop: "{{ all_reload_jobs }}"
 
+    - name: Announce local VM IPs via gratuitous ARP after reload
+      shell: >
+        export VM_PATH_MASTER={{ vm_path_master }} VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd {{ playbook_dir }}/.. &&
+        vagrant ssh {{ item }} -- "sudo arping -c 5 -A -I eth1 {{ hostvars['k' + item]['ansible_host'] }} 2>/dev/null; sudo ip link set eth1 down; sleep 1; sudo ip link set eth1 up"
+      loop: "{{ local_all | default([]) }}"
+      ignore_errors: true
+
+    - name: Announce remote VM IPs via gratuitous ARP after reload
+      shell: >
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
+        'export VM_PATH_MASTER={{ vm_path_master }} VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd ~/Virtual_Machines/Ansible &&
+        {% for node in item[1] %}
+        /usr/local/bin/vagrant ssh {{ node }} -- "sudo arping -c 5 -A -I eth1 {{ hostvars["k" + node]["ansible_host"] }} 2>/dev/null; sudo ip link set eth1 down; sleep 1; sudo ip link set eth1 up" 2>/dev/null;
+        {% endfor %}'
+      loop: "{{ (remote_all | default({})).items() | list }}"
+      ignore_errors: true
+
 - name: Wait for all nodes to be reachable
   hosts: all_nodes
   gather_facts: false
   tasks:
     - wait_for_connection:
-        delay: 20
+        delay: 30
         timeout: 600

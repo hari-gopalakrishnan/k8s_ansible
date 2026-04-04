@@ -3,36 +3,58 @@
   hosts: ansible_controller
   gather_facts: false
   tasks:
-    - name: Check reachability of all nodes
-      wait_for:
-        host: "{{ hostvars[item].ansible_host }}"
-        port: 22
-        timeout: 5
-      register: ping_results
-      ignore_errors: true
+    - name: Build local vagrant node names
+      set_fact:
+        local_vagrant_names: "{{ local_vagrant_names | default([]) + [item | regex_replace('^k', '')] }}"
       loop: "{{ groups['all_nodes'] }}"
-
-    - name: Set all unreachable nodes
-      set_fact:
-        all_unreachable: >-
-          {{ ping_results.results | selectattr('failed') | map(attribute='item') | list }}
-
-    - name: Build local unreachable list
-      set_fact:
-        local_unreachable: "{{ local_unreachable | default([]) + [item | regex_replace('^k', '')] }}"
-      loop: "{{ all_unreachable }}"
       when: hostvars[item].vagrant_host == 'local'
 
-    - name: Build remote unreachable dict (grouped by host IP)
+    - name: Build remote vagrant node names per host
       set_fact:
-        remote_unreachable: >-
-          {{ (remote_unreachable | default({})) | combine({
+        remote_vagrant_names: >-
+          {{ (remote_vagrant_names | default({})) | combine({
                hostvars[item].vagrant_host:
-                 ((remote_unreachable | default({}))[hostvars[item].vagrant_host] | default([])) +
+                 ((remote_vagrant_names | default({}))[hostvars[item].vagrant_host] | default([])) +
                  [item | regex_replace('^k', '')]
              }) }}
-      loop: "{{ all_unreachable }}"
+      loop: "{{ groups['all_nodes'] }}"
       when: hostvars[item].vagrant_host != 'local'
+
+    - name: Check local VM states via vagrant
+      shell: >
+        export VM_PATH_MASTER={{ vm_path_master }} VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd {{ playbook_dir }}/.. &&
+        vagrant status {{ local_vagrant_names | default([]) | join(' ') }} --machine-readable 2>/dev/null |
+        awk -F',' '$3=="state" && $4!="running" {print $2}'
+      register: local_vagrant_check
+      changed_when: false
+      ignore_errors: true
+      when: local_vagrant_names | default([]) | length > 0
+
+    - name: Check remote VM states via vagrant
+      shell: >
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -o PubkeyAuthentication=no
+        {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
+        'export VM_PATH_MASTER={{ vm_path_master }} VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd ~/Virtual_Machines/Ansible &&
+        /usr/local/bin/vagrant status {{ item[1] | join(" ") }} --machine-readable 2>/dev/null |
+        awk -F"," "\$3==\"state\" && \$4!=\"running\" {print \$2}"'
+      register: remote_vagrant_check
+      loop: "{{ (remote_vagrant_names | default({})).items() | list }}"
+      changed_when: false
+      ignore_errors: true
+
+    - name: Set local unreachable from vagrant status
+      set_fact:
+        local_unreachable: "{{ local_vagrant_check.stdout_lines | default([]) }}"
+
+    - name: Set remote unreachable from vagrant status
+      set_fact:
+        remote_unreachable: >-
+          {{ (remote_unreachable | default({})) | combine({item.item[0]: item.stdout_lines | default([])}) }}
+      loop: "{{ remote_vagrant_check.results | default([]) }}"
+      when: (item.stdout_lines | default([])) | length > 0
 
     - name: Copy Vagrantfile and inventory.ini to remote hosts
       shell: >

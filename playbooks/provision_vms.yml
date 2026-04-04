@@ -34,12 +34,13 @@
       loop: "{{ all_unreachable }}"
       when: hostvars[item].vagrant_host != 'local'
 
-    - name: Copy Vagrantfile to remote hosts
+    - name: Copy Vagrantfile and inventory.ini to remote hosts
       shell: >
         sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
         scp -o StrictHostKeyChecking=no
         {{ playbook_dir }}/../Vagrantfile
-        {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}:~/Virtual_Machines/Ansible/Vagrantfile
+        {{ playbook_dir }}/../inventory.ini
+        {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}:~/Virtual_Machines/Ansible/
       loop: "{{ (remote_unreachable | default({})).items() | list }}"
       when: remote_unreachable | default({}) | length > 0
 

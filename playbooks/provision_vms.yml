@@ -109,7 +109,7 @@
         sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
         ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
         'export VM_PATH_MASTER={{ vm_path_master }} && export VM_PATH_WORKER={{ vm_path_worker }} &&
-        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant reload {{ item[1] | join(" ") }}'
+        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant reload --parallel {{ item[1] | join(" ") }}'
       loop: "{{ (remote_all | default({})).items() | list }}"
       async: 600
       poll: 0
@@ -119,7 +119,7 @@
       shell: >
         export VM_PATH_MASTER={{ vm_path_master }} &&
         export VM_PATH_WORKER={{ vm_path_worker }} &&
-        cd {{ playbook_dir }}/.. && vagrant reload {{ local_all | default([]) | join(" ") }}
+        cd {{ playbook_dir }}/.. && vagrant reload --parallel {{ local_all | default([]) | join(" ") }}
       when: local_all | default([]) | length > 0
       async: 600
       poll: 0

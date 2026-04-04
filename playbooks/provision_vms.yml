@@ -125,24 +125,20 @@
       poll: 0
       register: local_reload
 
-    - name: Wait for remote reload to complete
+    - name: Build all reload job IDs
+      set_fact:
+        all_reload_jobs: >-
+          {{ (remote_reload.results | default([]) | selectattr('ansible_job_id', 'defined') | list)
+           + ([local_reload] if (local_reload.ansible_job_id is defined) else []) }}
+
+    - name: Wait for all reloads to complete (remote + local in parallel)
       async_status:
         jid: "{{ item.ansible_job_id }}"
       register: result
       until: result.finished
       retries: 20
       delay: 30
-      loop: "{{ remote_reload.results | default([]) }}"
-      when: item.ansible_job_id is defined
-
-    - name: Wait for local reload to complete
-      async_status:
-        jid: "{{ local_reload.ansible_job_id }}"
-      register: result
-      until: result.finished
-      retries: 20
-      delay: 30
-      when: local_all | default([]) | length > 0
+      loop: "{{ all_reload_jobs }}"
 
 - name: Wait for all nodes to be reachable
   hosts: all_nodes

@@ -766,6 +766,8 @@ fi</code></pre>
   <tr><td>Verify kubectl</td><td>Runs <code>kubectl get nodes</code> and prints output</td></tr>
   <tr><td>Update /etc/hosts</td><td>Adds all cluster node IPs and hostnames to the controller's <code>/etc/hosts</code> so you can <code>ping kmaster-1</code> from your terminal</td></tr>
   <tr><td>Install metrics-server</td><td>Installs metrics-server with <code>--kubelet-insecure-tls</code> and <code>--kubelet-preferred-address-types=InternalIP</code> flags — required for bare-metal clusters. Enables <code>kubectl top nodes/pods</code> and HPA.</td></tr>
+  <tr><td>Wait for Calico</td><td>Waits for all calico-node pods to be <code>Ready</code> before finishing — prevents CoreDNS/pod sandbox failures caused by CNI not being initialized</td></tr>
+  <tr><td>Restart kube-proxy</td><td>Restarts kube-proxy to rebuild iptables rules — prevents service IP routing failures after node reboots</td></tr>
 </table>
 
 <!-- CONFIGURE NETWORK -->
@@ -910,6 +912,12 @@ sudo dpkg --configure -a --force-confdef</code></pre>
 <h3>HAProxy install skipped but not configured</h3>
 <p>The idempotency check uses a shell <code>if/else</code> block. If it returns unexpected output, the install is skipped. Verify manually:</p>
 <pre><code>ssh admin@192.168.0.200 'systemctl is-active haproxy && grep k8s-api /etc/haproxy/haproxy.cfg'</code></pre>
+
+<h3>CoreDNS / pods stuck after reboot</h3>
+<p>After a node reboot, Calico CNI may not be fully initialized when pods try to start, and kube-proxy may have stale iptables rules. Fix:</p>
+<pre><code>kubectl wait --namespace calico-system --for=condition=ready pod --selector=k8s-app=calico-node --timeout=120s
+kubectl rollout restart daemonset/kube-proxy -n kube-system
+kubectl delete pods -n kube-system -l k8s-app=kube-dns</code></pre>
 
 <h3>kmaster-3 high restart count</h3>
 <p>The API server on kmaster-3 may restart frequently if it can't reach etcd on the other masters. Check etcd health:</p>

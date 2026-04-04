@@ -96,11 +96,9 @@
       ignore_errors: true
 
     - name: Remove cluster entries from /etc/hosts on controller
-      blockinfile:
-        path: /etc/hosts
-        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
-        state: absent
-      become: yes
+      shell: >
+        sudo sed -i '' '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null ||
+        sudo sed -i '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null || true
       ignore_errors: true
 
     - name: Remove local kubeconfig

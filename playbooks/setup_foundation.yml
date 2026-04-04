@@ -25,14 +25,13 @@
         chmod 600 ~/.kube/config
 
     - name: Update /etc/hosts with all cluster nodes
-      blockinfile:
-        path: /etc/hosts
-        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
-        block: |
-          {% for host in groups['all_nodes'] %}
-          {{ hostvars[host]['ansible_host'] }} {{ host }}
-          {% endfor %}
-      become: yes
+      shell: |
+        # Remove old block if exists
+        sudo sed -i '' '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null || \
+        sudo sed -i '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null || true
+        # Add new block
+        printf '\n# BEGIN ANSIBLE MANAGED — K8s cluster nodes\n{% for host in groups["all_nodes"] %}{{ hostvars[host]["ansible_host"] }} {{ host }}\n{% endfor %}# END ANSIBLE MANAGED — K8s cluster nodes\n' | sudo tee -a /etc/hosts > /dev/null
+      ignore_errors: true
 
     - name: Verify kubectl works
       command: kubectl get nodes

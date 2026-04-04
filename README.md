@@ -27,7 +27,7 @@ Edit **`inventory.ini`** — the only file you need to change:
 [all_nodes]
 klb       ansible_host=192.168.0.200 vagrant_host=192.168.0.129 vm_role=lb
 kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=local          vm_role=worker
+kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker
 # ...
 
 [all:vars]

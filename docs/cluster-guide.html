@@ -913,6 +913,17 @@ sudo dpkg --configure -a --force-confdef</code></pre>
 <p>The idempotency check uses a shell <code>if/else</code> block. If it returns unexpected output, the install is skipped. Verify manually:</p>
 <pre><code>ssh admin@192.168.0.200 'systemctl is-active haproxy && grep k8s-api /etc/haproxy/haproxy.cfg'</code></pre>
 
+<h3>Pod stuck in CreateContainerError — name reserved</h3>
+<p>Containerd has a stale container name reservation from before a reboot. Restart containerd on the affected node:</p>
+<pre><code># Find which node the pod is on
+kubectl get pod &lt;pod-name&gt; -n &lt;namespace&gt; -o jsonpath='{.spec.nodeName}'
+
+# Restart containerd on that node
+ssh admin@&lt;node-ip&gt; 'sudo systemctl restart containerd'
+
+# Delete the stuck pod so it reschedules
+kubectl delete pod &lt;pod-name&gt; -n &lt;namespace&gt;</code></pre>
+
 <h3>CoreDNS / pods stuck after reboot</h3>
 <p>After a node reboot, Calico CNI may not be fully initialized when pods try to start, and kube-proxy may have stale iptables rules. Fix:</p>
 <pre><code>kubectl wait --namespace calico-system --for=condition=ready pod --selector=k8s-app=calico-node --timeout=120s

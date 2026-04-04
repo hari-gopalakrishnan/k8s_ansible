@@ -46,6 +46,14 @@
       register: metrics_check
       changed_when: false
 
+    - name: Wait for calico-node pods to be ready
+      shell: kubectl wait --namespace calico-system --for=condition=ready pod --selector=k8s-app=calico-node --timeout=120s
+      ignore_errors: true
+
+    - name: Restart kube-proxy to rebuild iptables rules
+      shell: kubectl rollout restart daemonset/kube-proxy -n kube-system && kubectl rollout status daemonset/kube-proxy -n kube-system --timeout=60s
+      ignore_errors: true
+
     - name: Install metrics-server
       shell: |
         kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml

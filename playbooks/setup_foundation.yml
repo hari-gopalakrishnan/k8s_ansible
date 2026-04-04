@@ -1,0 +1,57 @@
+---
+- name: Setup kubectl on Ansible controller
+  hosts: ansible_controller
+  gather_facts: false
+  tasks:
+    - name: Check if kubectl is installed
+      command: which kubectl
+      register: kubectl_check
+      ignore_errors: true
+
+    - name: Install kubectl via brew
+      command: brew install kubectl
+      when: kubectl_check.rc != 0
+
+    - name: Create ~/.kube directory
+      file:
+        path: "{{ lookup('env', 'HOME') }}/.kube"
+        state: directory
+        mode: '0755'
+
+    - name: Copy admin.conf from kmaster-1
+      shell: |
+        sshpass -p admin ssh -o StrictHostKeyChecking=no admin@{{ hostvars['kmaster-1']['ansible_host'] }} \
+          'sudo cat /etc/kubernetes/admin.conf' > ~/.kube/config
+        chmod 600 ~/.kube/config
+
+    - name: Update /etc/hosts with all cluster nodes
+      blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
+        block: |
+          {% for host in groups['all_nodes'] %}
+          {{ hostvars[host]['ansible_host'] }} {{ host }}
+          {% endfor %}
+      become: yes
+
+    - name: Verify kubectl works
+      command: kubectl get nodes
+      register: nodes_out
+
+    - name: Show nodes
+      debug:
+        msg: "{{ nodes_out.stdout_lines }}"
+
+    - name: Check if metrics-server already installed
+      shell: kubectl get deployment metrics-server -n kube-system 2>/dev/null && echo ready || echo missing
+      register: metrics_check
+      changed_when: false
+
+    - name: Install metrics-server
+      shell: |
+        kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+        kubectl patch deployment metrics-server -n kube-system \
+          --type=json \
+          -p='[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"},
+               {"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-preferred-address-types=InternalIP"}]'
+      when: metrics_check.stdout | trim == 'missing'

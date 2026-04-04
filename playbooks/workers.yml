@@ -1,0 +1,29 @@
+---
+- name: Join worker nodes
+  hosts: workers
+  gather_facts: false
+  tasks:
+    - name: Check if node already in cluster
+      shell: test -f /etc/kubernetes/kubelet.conf && echo ready || echo missing
+      register: node_check
+      changed_when: false
+
+    - name: Generate worker join command
+      shell: kubeadm token create --print-join-command
+      delegate_to: kmaster-1
+      register: worker_join_cmd
+      run_once: true
+      when: node_check.stdout | trim == 'missing'
+      become: true
+
+    - name: Set kubelet node IP
+      shell: echo "KUBELET_EXTRA_ARGS=--node-ip={{ hostvars[inventory_hostname]['ansible_host'] }}" > /etc/default/kubelet
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Join cluster
+      shell: "{{ worker_join_cmd.stdout }}"
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Restart containerd after join
+      shell: systemctl restart containerd
+      when: node_check.stdout | trim == 'missing'

@@ -1,0 +1,124 @@
+---
+- name: Check node reachability
+  hosts: ansible_controller
+  gather_facts: false
+  tasks:
+    - name: Check if k8s nodes are reachable
+      wait_for:
+        host: "{{ hostvars[item].ansible_host }}"
+        port: 22
+        timeout: 5
+      register: reach_check
+      ignore_errors: true
+      loop: "{{ groups['masters'] + groups['workers'] }}"
+
+    - name: Report unreachable nodes
+      debug:
+        msg: "⚠️  {{ item.item }} is not reachable — skipping kubeadm reset (VM already down)"
+      when: item.failed
+      loop: "{{ reach_check.results }}"
+
+    - name: Set reachable nodes fact
+      set_fact:
+        reachable_nodes: "{{ reach_check.results | rejectattr('failed') | map(attribute='item') | list }}"
+
+- name: Reset K8s on reachable nodes
+  hosts: "{{ hostvars['ansible_controller']['reachable_nodes'] | default([]) | join(',') or 'ansible_controller' }}"
+  gather_facts: false
+  tasks:
+    - name: kubeadm reset
+      shell: kubeadm reset -f
+      ignore_errors: true
+      when: inventory_hostname != 'ansible_controller'
+
+- name: Destroy VMs
+  hosts: ansible_controller
+  gather_facts: false
+  tasks:
+    - name: Set vagrant node name lists
+      set_fact:
+        local_vagrant_nodes: "{{ local_vagrant_nodes | default([]) + [item | regex_replace('^k', '')] }}"
+      loop: "{{ groups['all_nodes'] }}"
+      when: hostvars[item].vagrant_host == 'local'
+
+    - name: Build remote vagrant nodes dict
+      set_fact:
+        remote_vagrant_nodes: >-
+          {{ (remote_vagrant_nodes | default({})) | combine({
+               hostvars[item].vagrant_host:
+                 ((remote_vagrant_nodes | default({}))[hostvars[item].vagrant_host] | default([])) +
+                 [item | regex_replace('^k', '')]
+             }) }}
+      loop: "{{ groups['all_nodes'] }}"
+      when: hostvars[item].vagrant_host != 'local'
+
+    - name: Force kill vmware-vmx on remote hosts
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'sudo pkill -f vmware-vmx 2>/dev/null; sleep 2; true'
+      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      ignore_errors: true
+
+    - name: Destroy remote VMs
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'export VM_PATH_MASTER={{ vm_path_master }} && export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant destroy -f {{ item.value | join(" ") }}'
+      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      ignore_errors: true
+
+    - name: Force kill vmware-vmx locally
+      shell: sudo pkill -f vmware-vmx 2>/dev/null; sleep 2; true
+      ignore_errors: true
+
+    - name: Destroy local VMs
+      shell: >
+        export VM_PATH_MASTER={{ vm_path_master }} &&
+        export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd {{ playbook_dir }}/.. && vagrant destroy -f {{ local_vagrant_nodes | default([]) | join(" ") }}
+      when: local_vagrant_nodes | default([]) | length > 0
+      ignore_errors: true
+
+    - name: Remove leftover VM folders locally
+      shell: >
+        rm -rf {{ vm_path_master | regex_replace('^~', lookup('env','HOME')) }}/*.vmwarevm
+        {{ vm_path_worker | regex_replace('^~', lookup('env','HOME')) }}/*.vmwarevm
+      ignore_errors: true
+
+    - name: Remove leftover VM folders on remote hosts
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'rm -rf {{ vm_path_master }}/*.vmwarevm {{ vm_path_worker }}/*.vmwarevm'
+      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      ignore_errors: true
+
+    - name: Remove cluster entries from /etc/hosts on controller
+      blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
+        state: absent
+      become: yes
+      ignore_errors: true
+
+    - name: Remove local kubeconfig
+      file:
+        path: "{{ lookup('env', 'HOME') }}/.kube/config"
+        state: absent
+
+    - name: Remove VMs from VMware Fusion inventory on controller
+      shell: |
+        INVENTORY=~/Library/Application\ Support/VMware\ Fusion/vmInventory
+        [ -f "$INVENTORY" ] && > "$INVENTORY" || true
+      ignore_errors: true
+
+    - name: Remove VMs from VMware Fusion inventory on remote hosts
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'INVENTORY=~/Library/Application\ Support/VMware\ Fusion/vmInventory;
+        [ -f "$INVENTORY" ] && > "$INVENTORY" || true'
+      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      ignore_errors: true

@@ -1,0 +1,17 @@
+---
+# site.yml — run with: bash deploy.sh
+
+# Build dynamic groups from vm_role before any playbook runs
+- name: Build groups from vm_role
+  hosts: all_nodes
+  gather_facts: false
+  tasks:
+    - group_by:
+        key: "{{ vm_role }}s"
+
+- import_playbook: playbooks/provision_vms.yml
+- import_playbook: playbooks/prepare_nodes.yml
+- import_playbook: playbooks/setup_lb.yml
+- import_playbook: playbooks/masters.yml
+- import_playbook: playbooks/workers.yml
+- import_playbook: playbooks/setup_foundation.yml

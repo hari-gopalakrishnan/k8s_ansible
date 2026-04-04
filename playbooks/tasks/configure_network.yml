@@ -1,0 +1,25 @@
+- name: Remove existing netplan files
+  shell: rm -f /etc/netplan/*.yaml
+
+- name: Write static netplan config
+  copy:
+    dest: /etc/netplan/99-static.yaml
+    mode: '0600'
+    content: |
+      network:
+        version: 2
+        ethernets:
+          eth0:
+            dhcp4: true
+            dhcp4-overrides:
+              route-metric: 200
+            nameservers:
+              addresses: [8.8.8.8, 8.8.4.4]
+          eth1:
+            dhcp4: no
+            addresses: [{{ ansible_host }}/24]
+            post-up:
+              - arping -c 3 -A -I eth1 {{ ansible_host }}
+
+- name: Apply netplan
+  shell: netplan apply && sleep 3

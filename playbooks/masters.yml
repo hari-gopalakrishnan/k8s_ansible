@@ -1,0 +1,104 @@
+---
+- name: Bootstrap first master
+  hosts: kmaster-1
+  gather_facts: false
+  tasks:
+    - name: Check if kmaster-1 already in cluster
+      shell: test -f /etc/kubernetes/admin.conf && echo ready || echo missing
+      register: node_check
+      changed_when: false
+
+    - name: Set kubelet node IP
+      shell: echo "KUBELET_EXTRA_ARGS=--node-ip={{ hostvars['kmaster-1']['ansible_host'] }}" > /etc/default/kubelet
+      when: node_check.stdout | trim == 'missing'
+
+    - name: kubeadm init
+      shell: |
+        kubeadm init \
+          --control-plane-endpoint="{{ hostvars['klb']['ansible_host'] }}:6443" \
+          --upload-certs \
+          --pod-network-cidr="{{ pod_cidr }}" \
+          --apiserver-advertise-address="{{ hostvars['kmaster-1']['ansible_host'] }}" \
+          --node-name=kmaster-1
+      register: kubeadm_out
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Save join commands
+      copy:
+        dest: /tmp/kubeadm_out.txt
+        content: "{{ kubeadm_out.stdout }}"
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Fetch join commands to local
+      fetch:
+        src: /tmp/kubeadm_out.txt
+        dest: /tmp/kubeadm_out.txt
+        flat: yes
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Setup kubectl for admin user
+      shell: |
+        mkdir -p /home/admin/.kube
+        cp /etc/kubernetes/admin.conf /home/admin/.kube/config
+        chown admin:admin /home/admin/.kube/config
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Deploy Calico
+      shell: |
+        kubectl create -f https://raw.githubusercontent.com/projectcalico/calico/v3.29.3/manifests/tigera-operator.yaml
+        kubectl apply -f - <<EOF
+        apiVersion: operator.tigera.io/v1
+        kind: Installation
+        metadata:
+          name: default
+        spec:
+          calicoNetwork:
+            ipPools:
+            - blockSize: 26
+              cidr: {{ pod_cidr }}
+              encapsulation: VXLANCrossSubnet
+              natOutgoing: Enabled
+              nodeSelector: all()
+        EOF
+        kubectl wait --namespace calico-system --for=condition=ready pod --selector=k8s-app=calico-node --timeout=300s
+      environment:
+        KUBECONFIG: /etc/kubernetes/admin.conf
+      when: node_check.stdout | trim == 'missing'
+
+- name: Join remaining masters
+  hosts: kmaster-2,kmaster-3
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: Check if node already in cluster
+      shell: test -f /etc/kubernetes/admin.conf && echo ready || echo missing
+      register: node_check
+      changed_when: false
+
+    - name: Generate certificate key
+      shell: kubeadm init phase upload-certs --upload-certs 2>&1 | tail -1
+      delegate_to: kmaster-1
+      register: cert_key
+      run_once: true
+      when: node_check.stdout | trim == 'missing'
+      become: true
+
+    - name: Generate join command
+      shell: kubeadm token create --print-join-command
+      delegate_to: kmaster-1
+      register: join_cmd
+      run_once: true
+      when: node_check.stdout | trim == 'missing'
+      become: true
+
+    - name: Set kubelet node IP
+      shell: echo "KUBELET_EXTRA_ARGS=--node-ip={{ hostvars[inventory_hostname]['ansible_host'] }}" > /etc/default/kubelet
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Join control plane
+      shell: "{{ join_cmd.stdout }} --control-plane --certificate-key {{ cert_key.stdout }} --apiserver-advertise-address={{ hostvars[inventory_hostname]['ansible_host'] }}"
+      when: node_check.stdout | trim == 'missing'
+
+    - name: Restart containerd after join
+      shell: systemctl restart containerd
+      when: node_check.stdout | trim == 'missing'

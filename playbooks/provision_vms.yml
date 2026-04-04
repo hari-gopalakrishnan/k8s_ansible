@@ -1,0 +1,152 @@
+---
+- name: Provision VMs if not reachable
+  hosts: ansible_controller
+  gather_facts: false
+  tasks:
+    - name: Check reachability of all nodes
+      wait_for:
+        host: "{{ hostvars[item].ansible_host }}"
+        port: 22
+        timeout: 5
+      register: ping_results
+      ignore_errors: true
+      loop: "{{ groups['all_nodes'] }}"
+
+    - name: Set all unreachable nodes
+      set_fact:
+        all_unreachable: >-
+          {{ ping_results.results | selectattr('failed') | map(attribute='item') | list }}
+
+    - name: Build local unreachable list
+      set_fact:
+        local_unreachable: "{{ local_unreachable | default([]) + [item | regex_replace('^k', '')] }}"
+      loop: "{{ all_unreachable }}"
+      when: hostvars[item].vagrant_host == 'local'
+
+    - name: Build remote unreachable dict (grouped by host IP)
+      set_fact:
+        remote_unreachable: >-
+          {{ (remote_unreachable | default({})) | combine({
+               hostvars[item].vagrant_host:
+                 ((remote_unreachable | default({}))[hostvars[item].vagrant_host] | default([])) +
+                 [item | regex_replace('^k', '')]
+             }) }}
+      loop: "{{ all_unreachable }}"
+      when: hostvars[item].vagrant_host != 'local'
+
+    - name: Copy Vagrantfile to remote hosts
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        scp -o StrictHostKeyChecking=no
+        {{ playbook_dir }}/../Vagrantfile
+        {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}:~/Virtual_Machines/Ansible/Vagrantfile
+      loop: "{{ (remote_unreachable | default({})).items() | list }}"
+      when: remote_unreachable | default({}) | length > 0
+
+    - name: Vagrant up remote nodes
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'export VM_PATH_MASTER={{ vm_path_master }} && export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant up {{ item.value | join(" ") }}'
+      loop: "{{ (remote_unreachable | default({})).items() | list }}"
+      when: remote_unreachable | default({}) | length > 0
+      async: 1800
+      poll: 0
+      register: remote_up
+
+    - name: Vagrant up local nodes
+      shell: >
+        export VM_PATH_MASTER={{ vm_path_master }} &&
+        export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd {{ playbook_dir }}/.. && vagrant up {{ local_unreachable | join(" ") }}
+      when: local_unreachable | default([]) | length > 0
+      async: 1800
+      poll: 0
+      register: local_up
+
+    - name: Wait for remote vagrant up to complete
+      async_status:
+        jid: "{{ item.ansible_job_id }}"
+      register: result
+      until: result.finished
+      retries: 60
+      delay: 30
+      loop: "{{ remote_up.results | default([]) }}"
+      when: item.ansible_job_id is defined
+
+    - name: Wait for local vagrant up to complete
+      async_status:
+        jid: "{{ local_up.ansible_job_id }}"
+      register: result
+      until: result.finished
+      retries: 60
+      delay: 30
+      when: local_unreachable | default([]) | length > 0
+
+    # --- Reload all VMs ---
+
+    - name: Build local all-nodes list
+      set_fact:
+        local_all: "{{ local_all | default([]) + [item | regex_replace('^k', '')] }}"
+      loop: "{{ groups['all_nodes'] }}"
+      when: hostvars[item].vagrant_host == 'local'
+
+    - name: Build remote all-nodes dict
+      set_fact:
+        remote_all: >-
+          {{ (remote_all | default({})) | combine({
+               hostvars[item].vagrant_host:
+                 ((remote_all | default({}))[hostvars[item].vagrant_host] | default([])) +
+                 [item | regex_replace('^k', '')]
+             }) }}
+      loop: "{{ groups['all_nodes'] }}"
+      when: hostvars[item].vagrant_host != 'local'
+
+    - name: Vagrant reload remote nodes
+      shell: >
+        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        'export VM_PATH_MASTER={{ vm_path_master }} && export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant reload {{ item.value | join(" ") }}'
+      loop: "{{ (remote_all | default({})).items() | list }}"
+      async: 600
+      poll: 0
+      register: remote_reload
+
+    - name: Vagrant reload local nodes
+      shell: >
+        export VM_PATH_MASTER={{ vm_path_master }} &&
+        export VM_PATH_WORKER={{ vm_path_worker }} &&
+        cd {{ playbook_dir }}/.. && vagrant reload {{ local_all | default([]) | join(" ") }}
+      when: local_all | default([]) | length > 0
+      async: 600
+      poll: 0
+      register: local_reload
+
+    - name: Wait for remote reload to complete
+      async_status:
+        jid: "{{ item.ansible_job_id }}"
+      register: result
+      until: result.finished
+      retries: 20
+      delay: 30
+      loop: "{{ remote_reload.results | default([]) }}"
+      when: item.ansible_job_id is defined
+
+    - name: Wait for local reload to complete
+      async_status:
+        jid: "{{ local_reload.ansible_job_id }}"
+      register: result
+      until: result.finished
+      retries: 20
+      delay: 30
+      when: local_all | default([]) | length > 0
+
+- name: Wait for all nodes to be reachable
+  hosts: all_nodes
+  gather_facts: false
+  tasks:
+    - wait_for_connection:
+        delay: 20
+        timeout: 600

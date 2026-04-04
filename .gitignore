@@ -1,0 +1,6 @@
+*.log
+.vagrant/
+*.vmwarevm/
+__pycache__/
+*.pyc
+/tmp/

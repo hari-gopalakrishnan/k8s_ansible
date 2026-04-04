@@ -1,0 +1,47 @@
+- name: Install base packages
+  shell: |
+    export DEBIAN_FRONTEND=noninteractive
+    export NEEDRESTART_MODE=a
+    apt-get update -q
+    apt-get remove -y -q needrestart 2>/dev/null || true
+    rm -f /etc/dpkg/dpkg.cfg.d/needrestart /usr/lib/needrestart/dpkg-status 2>/dev/null || true
+    apt-get install -y -q conntrack containerd apt-transport-https ca-certificates curl gpg arping
+  args:
+    creates: /usr/bin/containerd
+
+- name: Configure containerd
+  shell: |
+    mkdir -p /etc/containerd
+    containerd config default > /etc/containerd/config.toml
+    sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+    systemctl restart containerd && systemctl enable containerd
+  args:
+    creates: /etc/containerd/config.toml
+
+- name: Add Kubernetes apt repo
+  shell: |
+    mkdir -p /etc/apt/keyrings
+    curl -fsSL --max-time 30 https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key \
+      | gpg --batch --yes --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+    echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] \
+      https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/ /" \
+      > /etc/apt/sources.list.d/kubernetes.list
+  args:
+    creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+
+- name: Install kubelet kubeadm kubectl
+  shell: |
+    export DEBIAN_FRONTEND=noninteractive
+    export NEEDRESTART_MODE=a
+    export DPKG_OPTIONS="-o Dpkg::Options::=--force-confold"
+    apt-get update -q
+    apt-get install -y -q -o Dpkg::Options::="--force-confold" kubelet kubeadm kubectl
+    apt-mark hold kubelet kubeadm kubectl
+    systemctl enable kubelet
+  args:
+    creates: /usr/bin/kubelet
+
+- name: Pre-pull Kubernetes images
+  shell: kubeadm config images pull --kubernetes-version v{{ k8s_version }}.0 && touch /var/lib/k8s-images-pulled
+  args:
+    creates: /var/lib/k8s-images-pulled

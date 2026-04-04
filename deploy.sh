@@ -3,6 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+export HOMEBREW_NO_AUTO_UPDATE=1
+export HOMEBREW_NO_ENV_HINTS=1
+
 # ── Parse VM paths and remote hosts from inventory.ini ────────────────────────
 export VM_PATH_MASTER=$(grep 'vm_path_master' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
 export VM_PATH_WORKER=$(grep 'vm_path_worker' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')

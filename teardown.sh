@@ -3,10 +3,6 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-HOST=$(grep 'remote_host' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
-HOST_USER=$(grep 'remote_user' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
-HOST_PASS=$(grep 'remote_pass' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
-
 DRY_RUN=""
 if [[ "${1:-}" == "--dry-run" ]]; then
   DRY_RUN="--check"
@@ -24,8 +20,23 @@ osascript -e 'quit app "VMware Fusion"' 2>/dev/null || true
 sleep 3
 open -a "VMware Fusion"
 
-echo "→ Restarting VMware Fusion on remote host..."
-sshpass -p "$HOST_PASS" ssh -o StrictHostKeyChecking=no "${HOST_USER}@${HOST}" \
-  "osascript -e 'quit app \"VMware Fusion\"' 2>/dev/null || true; sleep 3; open -a 'VMware Fusion'" 2>/dev/null || true
+echo "→ Restarting VMware Fusion on remote hosts..."
+python3 - << 'PYEOF'
+import json, re, subprocess
+
+with open('inventory.ini') as f:
+    content = f.read()
+
+m = re.search(r'remote_hosts=(\{.+\})', content)
+if not m:
+    exit(0)
+
+for ip, creds in json.loads(m.group(1)).items():
+    subprocess.run(
+        f"sshpass -p '{creds['pass']}' ssh -o StrictHostKeyChecking=no {creds['user']}@{ip} "
+        f"\"osascript -e 'quit app \\\"VMware Fusion\\\"' 2>/dev/null || true; sleep 3; open -a 'VMware Fusion'\"",
+        shell=True
+    )
+PYEOF
 
 echo "✓ Done."

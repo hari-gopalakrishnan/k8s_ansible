@@ -1,83 +1,93 @@
-# HA Kubernetes Cluster — Ansible Deployment
+# HA Kubernetes Cluster — Ansible + Vagrant
 
-9-node HA Kubernetes cluster across two Apple Silicon Macs using VMware Fusion VMs.
+Fully automated, single-command deployment of a 9-node HA Kubernetes cluster using VMware Fusion VMs managed by Vagrant and orchestrated by Ansible.
 
-## Infrastructure
+## Cluster
 
-| Node | IP | Role | Host |
-|------|----|------|------|
-| klb | 192.168.0.200 | HAProxy load balancer | Mac mini |
-| kmaster-1/2/3 | 192.168.0.201-203 | Control plane | Mac mini |
-| kworker-1/2/3 | 192.168.0.211-213 | Workers | MacBook Air |
-| kworker-4/5 | 192.168.0.214-215 | Workers | Mac mini |
+| Node | IP | Role |
+|------|----|------|
+| klb | 192.168.0.200 | HAProxy load balancer |
+| kmaster-1/2/3 | 192.168.0.201–203 | Control plane (etcd, API server) |
+| kworker-1..5 | 192.168.0.211–215 | Workers |
+
+**Stack:** Kubernetes 1.31 · Calico CNI · HAProxy · Ubuntu 22.04 · VMware Fusion · Vagrant
 
 ## Prerequisites
 
-- MacBook Air with Remote Login enabled (System Settings → Sharing → Remote Login)
-- VMware Fusion installed on both Macs
+- macOS with VMware Fusion installed
+- `vagrant plugin install vagrant-vmware-desktop`
+- `brew install hudochenkov/sshpass/sshpass`
 - Ansible and Vagrant auto-installed by `deploy.sh` if missing
-
-## Files
-
-```
-Ansible/
-├── deploy.sh            # deploy the cluster
-├── teardown.sh          # destroy the cluster
-├── inventory.ini        # hosts, credentials, and VM-to-host assignment
-├── vars.yml             # IPs, K8s version, VM paths, network config
-├── ansible.cfg          # Ansible settings
-├── Vagrantfile          # VM definitions — auto-copied to Mac mini by deploy.sh
-├── site.yml             # main playbook
-└── playbooks/
-    ├── provision_vms.yml    # ping check → vagrant up only if node unreachable
-    ├── prepare_nodes.yml    # install containerd + kubeadm (skipped if already installed)
-    ├── masters.yml          # kubeadm init/join (skipped if node already in cluster)
-    ├── workers.yml          # kubeadm join (skipped if node already in cluster)
-    ├── setup_foundation.yml # install kubectl on MacBook Air + setup kubeconfig
-    └── teardown.yml         # kubeadm reset + vagrant destroy on all nodes
-```
 
 ## Configuration
 
-### VM placement — `inventory.ini`
-Nodes under `[macmini]` are provisioned on Mac mini, nodes under `[macbook]` on MacBook Air.
+Edit **`inventory.ini`** — the only file you need to change:
 
-### VM storage paths — `vars.yml`
-```yaml
-vm_path_master: "~/K8s_VMs/kmaster"   # lb + masters on Mac mini
-vm_path_worker: "~/K8s_VMs/kworker"   # workers on respective host
+```ini
+[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=192.168.0.129 vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
+kworker-1 ansible_host=192.168.0.211 vagrant_host=local          vm_role=worker
+# ...
+
+[all:vars]
+remote_hosts={"192.168.0.129": {"user": "your_username", "pass": "your_password"}}
+vm_defaults={"lb": {"cpus": 2, "mem": "2GB", "disk": "10GB"}, "master": {"cpus": 4, "mem": "8GB", "disk": "40GB"}, "worker": {"cpus": 2, "mem": "4GB", "disk": "50GB"}}
+k8s_version=1.31
+pod_cidr=10.244.0.0/16
+vm_path_master=~/K8s_VMs/kmaster
+vm_path_worker=~/K8s_VMs/kworker
 ```
 
-## Usage
+- `vagrant_host=local` — VM runs on this machine
+- `vagrant_host=<IP>` — VM runs on that remote machine (add credentials to `remote_hosts`)
+- `vm_role` — sets CPU/RAM/disk from `vm_defaults` automatically
 
-### Deploy
+## Deploy
+
 ```bash
-bash deploy.sh             # full deployment
-bash deploy.sh --dry-run   # preview changes without applying
+bash deploy.sh
 ```
 
-### Teardown
+Total time: ~25 minutes on first run. Safe to re-run — all tasks are idempotent.
+
+## Teardown
+
 ```bash
-bash teardown.sh             # destroy all VMs and reset cluster (prompts for confirmation)
-bash teardown.sh --dry-run   # preview what would be destroyed
+ansible-playbook -i inventory.ini playbooks/teardown.yml
 ```
 
-### Verify cluster
+Destroys all VMs, cleans up kubeconfig and `/etc/hosts`.
+
+## Verify
+
 ```bash
 kubectl get nodes -o wide
+kubectl top nodes
 ```
 
-Run directly on MacBook Air — kubeconfig is set up by `setup_foundation.yml`.
+## Documentation
 
-## Idempotent — Safe to Re-run
+Full guide: [`docs/cluster-guide.html`](docs/cluster-guide.html)
 
-Re-running `deploy.sh` on an already running cluster skips all steps:
-- VMs reachable → skip `vagrant up`
-- kubeadm installed → skip package install
-- Node in cluster → skip kubeadm init/join
+## File Structure
 
-## Adding/Removing Nodes
-
-1. Update `inventory.ini` — add node to `[macmini]` or `[macbook]` and the appropriate role group
-2. Update `vars.yml` if IPs change
-3. Run `bash deploy.sh`
+```
+├── deploy.sh                        # Entry point
+├── site.yml                         # Master playbook
+├── inventory.ini                    # Single source of truth
+├── Vagrantfile                      # VM definitions (reads from inventory.ini)
+├── ansible.cfg                      # Ansible settings
+├── docs/cluster-guide.html          # Full documentation
+└── playbooks/
+    ├── provision_vms.yml            # Spin up VMs
+    ├── prepare_nodes.yml            # OS prep + /etc/hosts
+    ├── setup_lb.yml                 # HAProxy
+    ├── masters.yml                  # kubeadm init + Calico + master joins
+    ├── workers.yml                  # Worker joins
+    ├── setup_foundation.yml         # kubectl + metrics-server
+    ├── teardown.yml                 # Destroy everything
+    └── tasks/
+        ├── configure_network.yml    # Static IP via netplan
+        └── install_packages.yml     # containerd + kubelet + kubeadm + kubectl
+```

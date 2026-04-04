@@ -18,8 +18,9 @@
           eth1:
             dhcp4: no
             addresses: [{{ ansible_host }}/24]
-            post-up:
-              - arping -c 3 -A -I eth1 {{ ansible_host }}
 
 - name: Apply netplan
   shell: netplan apply && sleep 3
+
+- name: Announce IP via gratuitous ARP
+  shell: arping -c 3 -A -I eth1 {{ ansible_host }} 2>/dev/null || true

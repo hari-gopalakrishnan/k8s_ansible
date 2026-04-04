@@ -54,18 +54,18 @@
 
     - name: Force kill vmware-vmx on remote hosts
       shell: >
-        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
         'sudo pkill -f vmware-vmx 2>/dev/null; sleep 2; true'
       loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
       ignore_errors: true
 
     - name: Destroy remote VMs
       shell: >
-        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
         'export VM_PATH_MASTER={{ vm_path_master }} && export VM_PATH_WORKER={{ vm_path_worker }} &&
-        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant destroy -f {{ item.value | join(" ") }}'
+        cd ~/Virtual_Machines/Ansible && /usr/local/bin/vagrant destroy -f {{ item[1] | join(" ") }}'
       loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
       ignore_errors: true
 
@@ -89,8 +89,8 @@
 
     - name: Remove leftover VM folders on remote hosts
       shell: >
-        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
         'rm -rf {{ vm_path_master }}/*.vmwarevm {{ vm_path_worker }}/*.vmwarevm'
       loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
       ignore_errors: true
@@ -116,8 +116,8 @@
 
     - name: Remove VMs from VMware Fusion inventory on remote hosts
       shell: >
-        sshpass -p '{{ (remote_hosts | from_json)[item.key]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ (remote_hosts | from_json)[item.key]["user"] }}@{{ item.key }}
+        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
+        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
         'INVENTORY=~/Library/Application\ Support/VMware\ Fusion/vmInventory;
         [ -f "$INVENTORY" ] && > "$INVENTORY" || true'
       loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"

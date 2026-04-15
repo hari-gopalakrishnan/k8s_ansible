@@ -6,6 +6,15 @@
     - name: Ensure DNS is configured
       include_tasks: tasks/configure_network.yml
 
+    - name: Update /etc/hosts with all cluster nodes
+      blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
+        block: |
+          {% for host in groups['all_nodes'] %}
+          {{ hostvars[host]['ansible_host'] }} {{ host }}
+          {% endfor %}
+
     - name: Check if HAProxy already configured
       shell: |
         if systemctl is-active haproxy >/dev/null 2>&1 && grep -q 'k8s-api' /etc/haproxy/haproxy.cfg 2>/dev/null; then

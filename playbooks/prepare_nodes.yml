@@ -39,3 +39,9 @@
           {% for host in groups['all_nodes'] %}
           {{ hostvars[host]['ansible_host'] }} {{ host }}
           {% endfor %}
+
+    - name: Add periodic gratuitous ARP cron job
+      copy:
+        dest: /etc/cron.d/arp-announce
+        content: "*/5 * * * * root arping -c 3 -A -I eth1 {{ ansible_host }} 2>/dev/null\n"
+        mode: '0644'

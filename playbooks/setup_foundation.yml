@@ -33,6 +33,14 @@
         printf '\n# BEGIN ANSIBLE MANAGED — K8s cluster nodes\n{% for host in groups["all_nodes"] %}{{ hostvars[host]["ansible_host"] }} {{ host }}\n{% endfor %}# END ANSIBLE MANAGED — K8s cluster nodes\n' | sudo tee -a /etc/hosts > /dev/null
       ignore_errors: true
 
+    - name: Distribute admin.conf to all nodes
+      shell: |
+        sshpass -p admin scp -o StrictHostKeyChecking=no admin@{{ hostvars['kmaster-1']['ansible_host'] }}:/etc/kubernetes/admin.conf /tmp/admin.conf
+        for ip in {% for host in groups['all_nodes'] %}{% if host != 'klb' %}{{ hostvars[host]['ansible_host'] }} {% endif %}{% endfor %}; do
+          sshpass -p admin ssh -o StrictHostKeyChecking=no admin@$ip "mkdir -p ~/.kube && cat > ~/.kube/config" < /tmp/admin.conf
+        done
+        rm -f /tmp/admin.conf
+
     - name: Verify kubectl works
       command: kubectl get nodes
       register: nodes_out

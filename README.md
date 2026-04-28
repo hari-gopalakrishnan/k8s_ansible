@@ -1,8 +1,6 @@
-# HA Kubernetes Cluster — Ansible + Vagrant (Refactored)
+# HA Kubernetes Cluster — Ansible + Vagrant
 
 Fully automated, single-command deployment of a 9-node HA Kubernetes cluster using VMware Fusion VMs managed by Vagrant and orchestrated by Ansible.
-
-> **Note:** This version (in the `gemini_code` branch) has been refactored for modern Ansible best practices and security.
 
 ## Cluster
 
@@ -79,9 +77,10 @@ kubectl get nodes -o wide
 kubectl top nodes
 ```
 
-## Improvements in this Branch
-- **Security**: Hardcoded passwords removed and replaced with Ansible Vault.
-- **Orchestration**: K8s join tokens and certs shared in-memory via `delegate_facts` (no local temp files).
-- **Native Modules**: Replaced brittle `shell` commands with native Ansible modules (`apt`, `systemd`, `hostname`, `cron`).
-- **Stability**: Vagrantfile handles environment variables gracefully and skips local-only control nodes.
-- **Cleanup**: Teardown logic uses `blockinfile` for clean `/etc/hosts` management.
+## Key Features
+
+- **Security**: Built-in **Ansible Vault** integration to protect all sensitive infrastructure credentials.
+- **Modern Orchestration**: Dynamic K8s join logic using memory-resident facts, eliminating local temporary files.
+- **Reliable Automation**: Uses native Ansible modules (`apt`, `systemd`, `hostname`, `cron`) for robust, idempotent configuration.
+- **Infrastructure Stability**: Dynamic Vagrant configuration with built-in environment safety checks.
+- **Clean Lifecycle**: automated teardown with precise `/etc/hosts` and VM cleanup.

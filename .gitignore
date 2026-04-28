@@ -5,3 +5,8 @@ __pycache__/
 *.pyc
 /tmp/
 .DS_Store
+# gemini-cli settings
+.gemini/
+
+# GitHub App credentials
+gha-creds-*.json

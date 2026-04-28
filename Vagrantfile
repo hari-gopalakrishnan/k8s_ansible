@@ -25,6 +25,16 @@ if inventory_content =~ /vm_defaults=(\{.+\})/
   defaults = JSON.parse($1)
 end
 
+# Parse admin password from vault via ansible-inventory
+begin
+  vault_pass_file = File.join(File.dirname(__FILE__), '.vault_pass')
+  inventory_json = `ansible-inventory -i inventory.ini --list --vault-password-file #{vault_pass_file}`
+  parsed_inventory = JSON.parse(inventory_json)
+  ADMIN_PASSWORD = parsed_inventory['all']['vars']['vault_ansible_password'] || 'admin'
+rescue
+  ADMIN_PASSWORD = 'admin'
+end
+
 CLUSTER_NODES = inventory_content.lines.filter_map do |line|
   next unless line =~ /^\w.*ansible_host=/
   parts = line.split
@@ -47,7 +57,7 @@ Vagrant.configure("2") do |config|
 
   config.vm.provision "shell", inline: <<-SHELL
     useradd -m -s /bin/bash admin
-    echo "admin:admin" | chpasswd
+    echo "admin:#{ADMIN_PASSWORD}" | chpasswd
     usermod -aG sudo admin
     echo "admin ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/admin
 

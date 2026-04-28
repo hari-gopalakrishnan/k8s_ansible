@@ -66,7 +66,7 @@
       when: not kube_conf.stat.exists
 
 - name: Join remaining masters
-  hosts: kmaster-2,kmaster-3
+  hosts: kmaster-1,kmaster-2,kmaster-3
   gather_facts: false
   serial: 1
   handlers:

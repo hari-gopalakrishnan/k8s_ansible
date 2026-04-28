@@ -1,6 +1,6 @@
 ---
 - name: Join worker nodes
-  hosts: workers
+  hosts: kmaster-1,workers
   gather_facts: false
   handlers:
     - name: restart containerd

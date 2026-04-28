@@ -5,9 +5,9 @@ ENV['VAGRANT_DEFAULT_PROVIDER'] = 'vmware_desktop'
 
 def vm_path_for(node_name)
   if node_name.start_with?('worker')
-    base = File.expand_path(ENV['VM_PATH_WORKER'])
+    base = File.expand_path(ENV['VM_PATH_WORKER'] || '~/K8s_VMs/kworker')
   else
-    base = File.expand_path(ENV['VM_PATH_MASTER'])
+    base = File.expand_path(ENV['VM_PATH_MASTER'] || '~/K8s_VMs/kmaster')
   end
   dir = "#{base}/#{node_name}.vmwarevm"
   FileUtils.mkdir_p(dir)
@@ -37,6 +37,7 @@ end
 
 CLUSTER_NODES = inventory_content.lines.filter_map do |line|
   next unless line =~ /^\w.*ansible_host=/
+  next if line =~ /ansible_connection=local/
   parts = line.split
   vars = parts[1..].each_with_object({}) { |p, h| k, v = p.split('=', 2); h[k] = v&.strip }
   hostname = parts[0].strip

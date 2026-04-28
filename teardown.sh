@@ -5,6 +5,12 @@ cd "$(dirname "$0")"
 
 export HOMEBREW_NO_AUTO_UPDATE=1
 export HOMEBREW_NO_ENV_HINTS=1
+VAULT_PASS=".vault_pass"
+
+if [ ! -f "$VAULT_PASS" ]; then
+    echo "Error: $VAULT_PASS not found."
+    exit 1
+fi
 
 DRY_RUN=""
 if [[ "${1:-}" == "--dry-run" ]]; then
@@ -15,8 +21,11 @@ else
   [ "$confirm" != "yes" ] && echo "Aborted." && exit 0
 fi
 
-echo "→ Running teardown..."
-ansible-playbook -i inventory.ini playbooks/teardown.yml $DRY_RUN
+# ── Get inventory for remote host processing ──────────────────────────────────
+INVENTORY_JSON=$(ansible-inventory -i inventory.ini --list --vault-password-file "$VAULT_PASS")
+
+echo "→ Running teardown playbook..."
+ansible-playbook -i inventory.ini playbooks/teardown.yml $DRY_RUN --vault-password-file "$VAULT_PASS"
 
 echo "→ Restarting VMware Fusion on controller..."
 osascript -e 'quit app "VMware Fusion"' 2>/dev/null || true
@@ -24,22 +33,24 @@ sleep 3
 open -a "VMware Fusion"
 
 echo "→ Restarting VMware Fusion on remote hosts..."
-python3 - << 'PYEOF'
-import json, re, subprocess
+python3 - << PYEOF
+import json, subprocess
 
-with open('inventory.ini') as f:
-    content = f.read()
+inventory = json.loads('''$INVENTORY_JSON''')
+hosts = inventory['all']['vars'].get('remote_hosts', {})
 
-m = re.search(r'remote_hosts=(\{.+\})', content)
-if not m:
-    exit(0)
+if not isinstance(hosts, dict):
+    if isinstance(hosts, str):
+        import json as json_parser
+        try: hosts = json_parser.loads(hosts)
+        except: hosts = {}
 
-for ip, creds in json.loads(m.group(1)).items():
-    subprocess.run(
-        f"sshpass -p '{creds['pass']}' ssh -o StrictHostKeyChecking=no {creds['user']}@{ip} "
-        f"\"osascript -e 'quit app \\\"VMware Fusion\\\"' 2>/dev/null || true; sleep 3; open -a 'VMware Fusion'\"",
-        shell=True
-    )
+for ip, creds in hosts.items():
+    user, passwd = creds['user'], creds['pass']
+    print(f"→ Restarting VMware Fusion on {ip}...")
+    escaped = passwd.replace("'", "'\\''")
+    cmd = f"sshpass -p '{escaped}' ssh -o StrictHostKeyChecking=no {user}@{ip} \"osascript -e 'quit app \\\"VMware Fusion\\\"' 2>/dev/null || true; sleep 3; open -a 'VMware Fusion'\""
+    subprocess.run(cmd, shell=True)
 PYEOF
 
 echo "✓ Done."

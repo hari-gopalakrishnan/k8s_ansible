@@ -52,6 +52,28 @@ vm_path_master=~/K8s_VMs/kmaster
 vm_path_worker=~/K8s_VMs/kworker
 ```
 
+## Common Scenarios
+
+### Scenario 1: All VMs on your local Mac
+Set `vagrant_host=local` for all nodes. No remote credentials needed.
+```ini
+[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=local vm_role=master
+# ... etc
+```
+
+### Scenario 2: Splitting VMs between local Mac and a Remote Server
+Set some nodes to `local` and others to the remote IP.
+```ini
+[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
+
+[all:vars]
+remote_hosts={"192.168.0.129": {"user": "mac_user", "pass": "mac_pass"}}
+```
+
 ## Deploy
 
 ```bash

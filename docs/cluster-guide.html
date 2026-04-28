@@ -410,13 +410,37 @@ vm_path_worker=~/K8s_VMs/kworker</code></pre>
 <h2 id="inventory">inventory.ini — Common Scenarios</h2>
 
 <div class="callout info">
-  <strong>Moving a node to a different host</strong>
-  Change <code>vagrant_host</code> on that line only. No other files need to change.
+  <strong>Scenario 1: Single Machine (Local Only)</strong>
+  Use this if you want to run all 9 VMs on your local Mac. Set <code>vagrant_host=local</code> for every node and remove the <code>remote_hosts</code> variable.
+  <pre style="margin-top:8px"><code>[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=local vm_role=master
+kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker</code></pre>
 </div>
 
 <div class="callout info">
-  <strong>Single server — all VMs on one machine</strong>
-  Set every node to <code>vagrant_host=local</code> and remove <code>remote_hosts</code> from <code>[all:vars]</code>.
+  <strong>Scenario 2: Distributed (Local Mac + Remote Server)</strong>
+  Perfect for balancing the load. Run the lightweight Load Balancer locally and offload heavy Master/Worker nodes to a remote machine.
+  <pre style="margin-top:8px"><code>[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
+
+[all:vars]
+remote_hosts={"192.168.0.129": {"user": "hari", "pass": "mypass"}}</code></pre>
+</div>
+
+<div class="callout info">
+  <strong>Scenario 3: Multi-Server Cluster</strong>
+  Spread your cluster across multiple physical machines to maximize resources.
+  <pre style="margin-top:8px"><code>[all_nodes]
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.101 vm_role=master
+kmaster-2 ansible_host=192.168.0.202 vagrant_host=192.168.0.102 vm_role=master
+
+[all:vars]
+remote_hosts={
+  "192.168.0.101": {"user": "user1", "pass": "pass1"},
+  "192.168.0.102": {"user": "user2", "pass": "pass2"}
+}</code></pre>
 </div>
 
 <!-- GETTING STARTED -->

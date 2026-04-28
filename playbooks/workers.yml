@@ -2,28 +2,41 @@
 - name: Join worker nodes
   hosts: workers
   gather_facts: false
+  handlers:
+    - name: restart containerd
+      systemd:
+        name: containerd
+        state: restarted
+
   tasks:
     - name: Check if node already in cluster
-      shell: test -f /etc/kubernetes/kubelet.conf && echo ready || echo missing
-      register: node_check
-      changed_when: false
+      stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: kube_conf
 
     - name: Generate worker join command
-      shell: kubeadm token create --print-join-command
+      command: kubeadm token create --print-join-command
       delegate_to: kmaster-1
-      register: worker_join_cmd
+      register: worker_join_cmd_raw
       run_once: true
-      when: node_check.stdout | trim == 'missing'
+      when: not kube_conf.stat.exists
       become: true
 
+    - name: Set join command fact on kmaster-1
+      set_fact:
+        k8s_worker_join_command: "{{ worker_join_cmd_raw.stdout }}"
+      delegate_to: kmaster-1
+      delegate_facts: true
+      run_once: true
+      when: not kube_conf.stat.exists
+
     - name: Set kubelet node IP
-      shell: echo "KUBELET_EXTRA_ARGS=--node-ip={{ hostvars[inventory_hostname]['ansible_host'] }}" > /etc/default/kubelet
-      when: node_check.stdout | trim == 'missing'
+      copy:
+        dest: /etc/default/kubelet
+        content: "KUBELET_EXTRA_ARGS=--node-ip={{ ansible_host }}"
+      when: not kube_conf.stat.exists
 
     - name: Join cluster
-      shell: "{{ worker_join_cmd.stdout }}"
-      when: node_check.stdout | trim == 'missing'
-
-    - name: Restart containerd after join
-      shell: systemctl restart containerd
-      when: node_check.stdout | trim == 'missing'
+      command: "{{ hostvars['kmaster-1']['k8s_worker_join_command'] }}"
+      when: not kube_conf.stat.exists
+      notify: restart containerd

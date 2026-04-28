@@ -1,47 +1,97 @@
+---
 - name: Install base packages
-  shell: |
-    export DEBIAN_FRONTEND=noninteractive
-    export NEEDRESTART_MODE=a
-    apt-get update -q
-    apt-get remove -y -q needrestart 2>/dev/null || true
-    rm -f /etc/dpkg/dpkg.cfg.d/needrestart /usr/lib/needrestart/dpkg-status 2>/dev/null || true
-    apt-get install -y -q conntrack containerd apt-transport-https ca-certificates curl gpg arping
-  args:
-    creates: /usr/bin/containerd
+  apt:
+    name:
+      - conntrack
+      - containerd
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - arping
+    state: present
+    update_cache: yes
+    cache_valid_time: 3600
 
-- name: Configure containerd
-  shell: |
-    mkdir -p /etc/containerd
-    containerd config default > /etc/containerd/config.toml
-    sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
-    systemctl restart containerd && systemctl enable containerd
+- name: Create containerd config directory
+  file:
+    path: /etc/containerd
+    state: directory
+    mode: '0755'
+
+- name: Generate default containerd config
+  shell: containerd config default > /etc/containerd/config.toml
   args:
     creates: /etc/containerd/config.toml
 
-- name: Add Kubernetes apt repo
-  shell: |
-    mkdir -p /etc/apt/keyrings
-    curl -fsSL --max-time 30 https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key \
-      | gpg --batch --yes --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-    echo "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] \
-      https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/ /" \
-      > /etc/apt/sources.list.d/kubernetes.list
+- name: Enable SystemdCgroup in containerd config
+  lineinfile:
+    path: /etc/containerd/config.toml
+    regexp: 'SystemdCgroup = false'
+    line: '            SystemdCgroup = true'
+    state: present
+  notify: restart containerd
+
+- name: Ensure containerd is started and enabled
+  systemd:
+    name: containerd
+    state: started
+    enabled: yes
+
+- name: Create apt keyrings directory
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: '0755'
+
+- name: Download Kubernetes apt key
+  get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/Release.key"
+    dest: /tmp/kubernetes-release.key
+    mode: '0644'
+
+- name: Dearmor Kubernetes apt key
+  shell: gpg --batch --yes --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg /tmp/kubernetes-release.key
   args:
     creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
 
-- name: Install kubelet kubeadm kubectl
-  shell: |
-    export DEBIAN_FRONTEND=noninteractive
-    export NEEDRESTART_MODE=a
-    export DPKG_OPTIONS="-o Dpkg::Options::=--force-confold"
-    apt-get update -q
-    apt-get install -y -q -o Dpkg::Options::="--force-confold" kubelet kubeadm kubectl
-    apt-mark hold kubelet kubeadm kubectl
-    systemctl enable kubelet
-  args:
-    creates: /usr/bin/kubelet
+- name: Add Kubernetes apt repository
+  apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v{{ k8s_version }}/deb/ /"
+    filename: kubernetes
+    state: present
+
+- name: Install Kubernetes components
+  apt:
+    name:
+      - kubelet
+      - kubeadm
+      - kubectl
+    state: present
+    update_cache: yes
+
+- name: Hold Kubernetes packages
+  dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubelet
+    - kubeadm
+    - kubectl
+
+- name: Ensure kubelet is enabled
+  systemd:
+    name: kubelet
+    enabled: yes
 
 - name: Pre-pull Kubernetes images
-  shell: kubeadm config images pull --kubernetes-version v{{ k8s_version }}.0 && touch /var/lib/k8s-images-pulled
+  shell: kubeadm config images pull --kubernetes-version v{{ k8s_version }}.0
   args:
     creates: /var/lib/k8s-images-pulled
+  register: pull_images
+
+- name: Mark images as pulled
+  file:
+    path: /var/lib/k8s-images-pulled
+    state: touch
+  when: pull_images is changed

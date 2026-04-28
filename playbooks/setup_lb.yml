@@ -2,6 +2,13 @@
 - name: Setup HAProxy load balancer on klb
   hosts: klb
   gather_facts: false
+  handlers:
+    - name: restart haproxy
+      systemd:
+        name: haproxy
+        state: restarted
+        enabled: yes
+
   tasks:
     - name: Ensure DNS is configured
       include_tasks: tasks/configure_network.yml
@@ -15,22 +22,11 @@
           {{ hostvars[host]['ansible_host'] }} {{ host }}
           {% endfor %}
 
-    - name: Check if HAProxy already configured
-      shell: |
-        if systemctl is-active haproxy >/dev/null 2>&1 && grep -q 'k8s-api' /etc/haproxy/haproxy.cfg 2>/dev/null; then
-          echo ready
-        else
-          echo missing
-        fi
-      register: lb_check
-      changed_when: false
-
     - name: Install HAProxy
-      shell: |
-        export DEBIAN_FRONTEND=noninteractive
-        export NEEDRESTART_MODE=a
-        apt-get install -y -q haproxy
-      when: lb_check.stdout | trim == 'missing'
+      apt:
+        name: haproxy
+        state: present
+        update_cache: yes
 
     - name: Configure HAProxy
       blockinfile:
@@ -39,6 +35,7 @@
           frontend k8s-api
               bind *:6443
               mode tcp
+              option tcplog
               default_backend k8s-masters
 
           backend k8s-masters
@@ -48,9 +45,4 @@
           {% for host in groups['masters'] %}
               server {{ host }} {{ hostvars[host]['ansible_host'] }}:6443 check
           {% endfor %}
-      when: lb_check.stdout | trim == 'missing'
       notify: restart haproxy
-
-  handlers:
-    - name: restart haproxy
-      shell: systemctl restart haproxy && systemctl enable haproxy

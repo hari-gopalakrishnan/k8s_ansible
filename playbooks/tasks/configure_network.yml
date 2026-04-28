@@ -1,5 +1,10 @@
+---
 - name: Remove existing netplan files
-  shell: rm -f /etc/netplan/*.yaml
+  file:
+    path: "{{ item }}"
+    state: absent
+  with_fileglob:
+    - /etc/netplan/*.yaml
 
 - name: Write static netplan config
   copy:
@@ -20,7 +25,14 @@
             addresses: [{{ ansible_host }}/24]
 
 - name: Apply netplan
-  shell: netplan apply && sleep 3
+  command: netplan apply
+  async: 10
+  poll: 0
+
+- name: Wait for network to settle
+  pause:
+    seconds: 3
 
 - name: Announce IP via gratuitous ARP
-  shell: arping -c 3 -A -I eth1 {{ ansible_host }} 2>/dev/null || true
+  command: arping -c 3 -A -I eth1 {{ ansible_host }}
+  ignore_errors: yes

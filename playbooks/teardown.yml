@@ -27,7 +27,7 @@
   gather_facts: false
   tasks:
     - name: kubeadm reset
-      shell: kubeadm reset -f
+      command: kubeadm reset -f
       ignore_errors: true
       when: inventory_hostname != 'ansible_controller'
 
@@ -82,23 +82,20 @@
       ignore_errors: true
 
     - name: Remove leftover VM folders locally
-      shell: >
-        rm -rf {{ vm_path_master | regex_replace('^~', lookup('env','HOME')) }}/*.vmwarevm
-        {{ vm_path_worker | regex_replace('^~', lookup('env','HOME')) }}/*.vmwarevm
-      ignore_errors: true
-
-    - name: Remove leftover VM folders on remote hosts
-      shell: >
-        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
-        'rm -rf {{ vm_path_master }}/*.vmwarevm {{ vm_path_worker }}/*.vmwarevm'
-      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ vm_path_master | regex_replace('^~', lookup('env','HOME')) }}"
+        - "{{ vm_path_worker | regex_replace('^~', lookup('env','HOME')) }}"
       ignore_errors: true
 
     - name: Remove cluster entries from /etc/hosts on controller
-      shell: >
-        sudo sed -i '' '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null ||
-        sudo sed -i '/# BEGIN ANSIBLE MANAGED — K8s cluster nodes/,/# END ANSIBLE MANAGED — K8s cluster nodes/d' /etc/hosts 2>/dev/null || true
+      blockinfile:
+        path: /etc/hosts
+        marker: "# {mark} ANSIBLE MANAGED — K8s cluster nodes"
+        state: absent
+      become: true
       ignore_errors: true
 
     - name: Remove local kubeconfig
@@ -107,16 +104,8 @@
         state: absent
 
     - name: Remove VMs from VMware Fusion inventory on controller
-      shell: |
-        INVENTORY=~/Library/Application\ Support/VMware\ Fusion/vmInventory
-        [ -f "$INVENTORY" ] && > "$INVENTORY" || true
-      ignore_errors: true
-
-    - name: Remove VMs from VMware Fusion inventory on remote hosts
-      shell: >
-        sshpass -p '{{ remote_hosts[item[0]]["pass"] }}'
-        ssh -o StrictHostKeyChecking=no {{ remote_hosts[item[0]]["user"] }}@{{ item[0] }}
-        'INVENTORY=~/Library/Application\ Support/VMware\ Fusion/vmInventory;
-        [ -f "$INVENTORY" ] && > "$INVENTORY" || true'
-      loop: "{{ (remote_vagrant_nodes | default({})).items() | list }}"
+      copy:
+        content: ""
+        dest: "~/Library/Application Support/VMware Fusion/vmInventory"
+        force: yes
       ignore_errors: true

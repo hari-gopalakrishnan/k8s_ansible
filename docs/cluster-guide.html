@@ -70,18 +70,6 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   td { padding: 9px 12px; border: 1px solid var(--border); vertical-align: top; }
   tr:nth-child(even) td { background: var(--surface); }
 
-  /* Badges */
-  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; margin-left: 6px; }
-  .badge.required { background: #3a1515; color: var(--danger); border: 1px solid var(--danger); }
-  .badge.optional { background: #1a2a1a; color: var(--success); border: 1px solid var(--success); }
-  .badge.note { background: #1a1f3a; color: var(--accent); border: 1px solid var(--accent); }
-
-  /* File tree */
-  .filetree { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: monospace; font-size: 13px; line-height: 1.8; }
-  .filetree .dir { color: var(--accent); }
-  .filetree .file { color: var(--text); }
-  .filetree .comment { color: var(--muted); }
-
   /* Steps */
   .steps { counter-reset: step; }
   .step { display: flex; gap: 16px; margin-bottom: 20px; }
@@ -104,22 +92,6 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   .arch-box .node .ip { color: var(--accent); font-family: monospace; font-size: 12px; }
   .arch-box .node .role { color: var(--muted); font-size: 11px; }
 
-  /* Single server section */
-  .single-server { background: linear-gradient(135deg, #1a2a1a, #12141e); border: 1px solid var(--success); border-radius: 12px; padding: 24px; margin: 16px 0; }
-  .single-server h3 { color: var(--success); margin-top: 0; }
-  /* Responsive */
-  .menu-toggle { display: none; position: fixed; top: 12px; left: 12px; z-index: 1000; background: var(--accent); border: none; border-radius: 6px; padding: 8px 10px; cursor: pointer; color: #fff; font-size: 18px; line-height: 1; }
-  @media (max-width: 768px) {
-    .menu-toggle { display: block; }
-    nav { position: fixed; left: -260px; top: 0; height: 100vh; z-index: 999; transition: left 0.25s ease; }
-    nav.open { left: 0; box-shadow: 4px 0 20px rgba(0,0,0,0.5); }
-    main { padding: 20px 16px; }
-    .arch { grid-template-columns: 1fr; }
-    pre { font-size: 11px; }
-    table { font-size: 12px; }
-    h1 { font-size: 22px; }
-    h2 { font-size: 17px; }
-  }
 </style>
 </head>
 <body>
@@ -134,28 +106,14 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
     <li class="section">Overview</li>
     <li><a href="#overview">Architecture</a></li>
     <li><a href="#prereqs">Prerequisites</a></li>
+    <li><a href="#security">Security (Vault)</a></li>
     <li class="section">Configuration</li>
     <li><a href="#files">File Structure</a></li>
     <li><a href="#vars">inventory.ini ★</a></li>
-    <li><a href="#inventory">inventory — Scenarios</a></li>
-    <li class="section">Running the Cluster</li>
+    <li class="section">Operations</li>
     <li><a href="#getting-started">Getting Started</a></li>
     <li><a href="#deploy">Deploy Steps</a></li>
-    <li class="section">How It Works</li>
-    <li><a href="#deploy-sh">deploy.sh</a></li>
-    <li><a href="#vagrantfile">Vagrantfile</a></li>
-    <li><a href="#site">site.yml</a></li>
-    <li><a href="#provision">1. provision_vms.yml</a></li>
-    <li><a href="#prepare">2. prepare_nodes.yml</a></li>
-    <li><a href="#setup-lb">3. setup_lb.yml</a></li>
-    <li><a href="#masters">4. masters.yml</a></li>
-    <li><a href="#workers">5. workers.yml</a></li>
-    <li><a href="#foundation">6. setup_foundation.yml</a></li>
-    <li><a href="#configure-network">configure_network.yml</a></li>
-    <li><a href="#install-packages">install_packages.yml</a></li>
-    <li class="section">Operations</li>
     <li><a href="#teardown">Teardown</a></li>
-    <li><a href="#single-server">Single Server Setup</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
   </ul>
 </nav>
@@ -166,14 +124,14 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   <h1>HA Kubernetes Cluster</h1>
   <p>Fully automated, single-command deployment of a production-grade HA Kubernetes cluster using Vagrant, VMware Fusion, and Ansible.</p>
   <div class="tags">
-    <span class="tag">Kubernetes 1.31</span>
+    <span class="tag">Kubernetes 1.34</span>
     <span class="tag">Calico CNI</span>
     <span class="tag">3 Masters + 5 Workers</span>
     <span class="tag">HAProxy LB</span>
     <span class="tag">Ubuntu 22.04</span>
     <span class="tag">VMware Fusion</span>
     <span class="tag">Vagrant</span>
-    <span class="tag">Ansible</span>
+    <span class="tag">Ansible Vault</span>
   </div>
 </div>
 
@@ -202,745 +160,75 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   </div>
 </div>
 
-<!-- SVG Architecture Diagram -->
-<h3>Cluster Diagram</h3>
-<svg viewBox="0 0 780 420" xmlns="http://www.w3.org/2000/svg" style="width:100%;background:#12141e;border-radius:12px;border:1px solid #2e3250;padding:8px;margin:16px 0;">
-  <defs>
-    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L0,6 L8,3 z" fill="#6c8ef5"/>
-    </marker>
-    <marker id="arrow2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-      <path d="M0,0 L0,6 L8,3 z" fill="#4ecdc4"/>
-    </marker>
-  </defs>
-
-  <!-- kubectl label -->
-  <text x="390" y="28" text-anchor="middle" fill="#7a80a0" font-size="12" font-family="monospace">kubectl / API clients</text>
-  <line x1="390" y1="34" x2="390" y2="54" stroke="#6c8ef5" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-
-  <!-- LB Box -->
-  <rect x="280" y="58" width="220" height="52" rx="8" fill="#1a1f30" stroke="#f5a623" stroke-width="1.5"/>
-  <text x="390" y="78" text-anchor="middle" fill="#f5a623" font-size="12" font-weight="bold" font-family="sans-serif">klb — HAProxy</text>
-  <text x="390" y="96" text-anchor="middle" fill="#7a80a0" font-size="11" font-family="monospace">192.168.0.200:6443</text>
-
-  <!-- LB to masters arrows -->
-  <line x1="320" y1="110" x2="175" y2="158" stroke="#6c8ef5" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <line x1="390" y1="110" x2="390" y2="158" stroke="#6c8ef5" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <line x1="460" y1="110" x2="605" y2="158" stroke="#6c8ef5" stroke-width="1.5" marker-end="url(#arrow)"/>
-
-  <!-- Master boxes -->
-  <rect x="80" y="162" width="190" height="52" rx="8" fill="#1a1d27" stroke="#6c8ef5" stroke-width="1.5"/>
-  <text x="175" y="182" text-anchor="middle" fill="#6c8ef5" font-size="12" font-weight="bold" font-family="sans-serif">kmaster-1</text>
-  <text x="175" y="200" text-anchor="middle" fill="#7a80a0" font-size="11" font-family="monospace">192.168.0.201</text>
-
-  <rect x="295" y="162" width="190" height="52" rx="8" fill="#1a1d27" stroke="#6c8ef5" stroke-width="1.5"/>
-  <text x="390" y="182" text-anchor="middle" fill="#6c8ef5" font-size="12" font-weight="bold" font-family="sans-serif">kmaster-2</text>
-  <text x="390" y="200" text-anchor="middle" fill="#7a80a0" font-size="11" font-family="monospace">192.168.0.202</text>
-
-  <rect x="510" y="162" width="190" height="52" rx="8" fill="#1a1d27" stroke="#6c8ef5" stroke-width="1.5"/>
-  <text x="605" y="182" text-anchor="middle" fill="#6c8ef5" font-size="12" font-weight="bold" font-family="sans-serif">kmaster-3</text>
-  <text x="605" y="200" text-anchor="middle" fill="#7a80a0" font-size="11" font-family="monospace">192.168.0.203</text>
-
-  <!-- etcd label -->
-  <text x="390" y="232" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="sans-serif">etcd cluster (distributed across masters)</text>
-
-  <!-- Masters to workers arrows -->
-  <line x1="130" y1="214" x2="100" y2="278" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-  <line x1="250" y1="214" x2="240" y2="278" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-  <line x1="390" y1="214" x2="390" y2="278" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-  <line x1="530" y1="214" x2="540" y2="278" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-  <line x1="650" y1="214" x2="680" y2="278" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-
-  <!-- Worker boxes -->
-  <rect x="30" y="282" width="120" height="52" rx="8" fill="#1a2a1a" stroke="#4ecdc4" stroke-width="1.5"/>
-  <text x="90" y="302" text-anchor="middle" fill="#4ecdc4" font-size="11" font-weight="bold" font-family="sans-serif">kworker-1</text>
-  <text x="90" y="320" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="monospace">.211</text>
-
-  <rect x="170" y="282" width="120" height="52" rx="8" fill="#1a2a1a" stroke="#4ecdc4" stroke-width="1.5"/>
-  <text x="230" y="302" text-anchor="middle" fill="#4ecdc4" font-size="11" font-weight="bold" font-family="sans-serif">kworker-2</text>
-  <text x="230" y="320" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="monospace">.212</text>
-
-  <rect x="330" y="282" width="120" height="52" rx="8" fill="#1a2a1a" stroke="#4ecdc4" stroke-width="1.5"/>
-  <text x="390" y="302" text-anchor="middle" fill="#4ecdc4" font-size="11" font-weight="bold" font-family="sans-serif">kworker-3</text>
-  <text x="390" y="320" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="monospace">.213</text>
-
-  <rect x="480" y="282" width="120" height="52" rx="8" fill="#1a2a1a" stroke="#4ecdc4" stroke-width="1.5"/>
-  <text x="540" y="302" text-anchor="middle" fill="#4ecdc4" font-size="11" font-weight="bold" font-family="sans-serif">kworker-4</text>
-  <text x="540" y="320" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="monospace">.214</text>
-
-  <rect x="620" y="282" width="120" height="52" rx="8" fill="#1a2a1a" stroke="#4ecdc4" stroke-width="1.5"/>
-  <text x="680" y="302" text-anchor="middle" fill="#4ecdc4" font-size="11" font-weight="bold" font-family="sans-serif">kworker-5</text>
-  <text x="680" y="320" text-anchor="middle" fill="#7a80a0" font-size="10" font-family="monospace">.215</text>
-
-  <!-- Calico overlay label -->
-  <rect x="30" y="352" width="720" height="28" rx="6" fill="#1a1d27" stroke="#2e3250" stroke-width="1"/>
-  <text x="390" y="371" text-anchor="middle" fill="#7a80a0" font-size="11" font-family="sans-serif">Calico CNI — VXLAN overlay over eth1 (192.168.0.x) — Pod CIDR: 10.244.0.0/16</text>
-
-  <!-- Legend -->
-  <line x1="30" y1="400" x2="55" y2="400" stroke="#6c8ef5" stroke-width="1.5" marker-end="url(#arrow)"/>
-  <text x="60" y="404" fill="#7a80a0" font-size="10" font-family="sans-serif">API traffic</text>
-  <line x1="140" y1="400" x2="165" y2="400" stroke="#4ecdc4" stroke-width="1" stroke-dasharray="3,3" marker-end="url(#arrow2)"/>
-  <text x="170" y="404" fill="#7a80a0" font-size="10" font-family="sans-serif">kubelet / pod scheduling</text>
-</svg>
-
-<h3>Network Design</h3>
-<table>
-  <tr><th>Interface</th><th>Type</th><th>Purpose</th></tr>
-  <tr><td><code>eth0</code></td><td>NAT (DHCP)</td><td>Vagrant SSH access + internet (apt, image pulls)</td></tr>
-  <tr><td><code>eth1</code></td><td>Bridged (static)</td><td>Kubernetes cluster networking, node-to-node communication</td></tr>
-</table>
-<p>Calico CNI uses VXLAN over <code>eth1</code> for pod-to-pod networking across nodes. Pod CIDR: <code>10.244.0.0/16</code>.</p>
-
-<h3>Deployment Flow</h3>
-<div class="steps">
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>provision_vms.yml</h4><p>Checks which VMs are unreachable and runs <code>vagrant up</code> on the appropriate host. Reboots all VMs after provisioning.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>prepare_nodes.yml</h4><p>Sets hostnames, configures static IPs via netplan, disables swap, loads kernel modules, installs containerd + kubelet + kubeadm + kubectl, pre-pulls Kubernetes images.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>setup_lb.yml</h4><p>Installs and configures HAProxy on <code>klb</code> to load balance the Kubernetes API across all 3 masters on port 6443.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>masters.yml</h4><p>Runs <code>kubeadm init</code> on kmaster-1, deploys Calico CNI, then joins kmaster-2 and kmaster-3 sequentially as control plane nodes.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>workers.yml</h4><p>Joins all 5 worker nodes to the cluster in parallel using a fresh join token from kmaster-1.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>setup_foundation.yml</h4><p>Copies <code>admin.conf</code> to the local machine, sets up <code>kubectl</code>.</p></div></div>
+<!-- SECURITY -->
+<h2 id="security">Security & Secrets</h2>
+<p>This project implements <strong>Ansible Vault</strong> to ensure that no sensitive credentials (SSH passwords, machine login details, etc.) are stored in plaintext.</p>
+<div class="callout info">
+  <strong>How secrets are managed:</strong>
+  <ul>
+    <li><strong>Encrypted File</strong>: <code>group_vars/all/vault.yml</code> stores all passwords.</li>
+    <li><strong>Password File</strong>: <code>.vault_pass</code> contains the master key used to unlock the vault.</li>
+    <li><strong>Automation</strong>: Both <code>deploy.sh</code> and <code>teardown.sh</code> automatically use the vault password file to provide a seamless experience.</li>
+  </ul>
 </div>
 
 <!-- PREREQUISITES -->
 <h2 id="prereqs">Prerequisites</h2>
-
-<h3>On the Ansible Controller (machine running deploy.sh)</h3>
-<table>
-  <tr><th>Tool</th><th>Version</th><th>Notes</th></tr>
-  <tr><td>macOS</td><td>Ventura or later</td><td>Apple Silicon (ARM64) supported</td></tr>
-  <tr><td>Homebrew</td><td>Any</td><td>Used to install Ansible and Vagrant</td></tr>
-  <tr><td>Ansible</td><td>2.14+</td><td>Auto-installed by deploy.sh if missing</td></tr>
-  <tr><td>Vagrant</td><td>2.3+</td><td>Auto-installed by deploy.sh if missing</td></tr>
-  <tr><td>VMware Fusion</td><td>13+</td><td>Must be installed manually</td></tr>
-  <tr><td>Vagrant VMware Plugin</td><td>Any</td><td><code>vagrant plugin install vagrant-vmware-desktop</code></td></tr>
-  <tr><td>sshpass</td><td>Any</td><td><code>brew install hudochenkov/sshpass/sshpass</code></td></tr>
-</table>
-
-<h3>On Secondary Hosts (if using multiple machines)</h3>
 <table>
   <tr><th>Tool</th><th>Notes</th></tr>
-  <tr><td>Homebrew</td><td>At <code>/opt/homebrew/bin/brew</code></td></tr>
-  <tr><td>Vagrant</td><td>At <code>/usr/local/bin/vagrant</code></td></tr>
-  <tr><td>VMware Fusion</td><td>Must be installed manually</td></tr>
-  <tr><td>Vagrant VMware Plugin</td><td>Same as above</td></tr>
-  <tr><td>SSH access</td><td>Password-based SSH must be enabled from the controller</td></tr>
+  <tr><td>macOS</td><td>Tested on Apple Silicon and Intel</td></tr>
+  <tr><td>VMware Fusion</td><td>Desktop virtualization provider</td></tr>
+  <tr><td>Ansible 2.14+</td><td>Orchestration engine</td></tr>
+  <tr><td>Vagrant 2.3+</td><td>VM lifecycle management</td></tr>
+  <tr><td>sshpass</td><td>Required for remote machine automation</td></tr>
 </table>
 
-<h3>Network Requirements</h3>
-<ul>
-  <li>All machines on the same LAN subnet (e.g. <code>192.168.0.0/24</code>)</li>
-  <li>Static IPs <code>192.168.0.200–215</code> must be free (not assigned by DHCP)</li>
-  <li>Bridged networking (<code>vmnet0</code>) must be configured in VMware Fusion to use the physical LAN adapter</li>
-  <li>Internet access required for apt packages and container image pulls</li>
-</ul>
-
-<div class="callout warn">
-  <strong>Important</strong>
-  Reserve the IP range <code>192.168.0.200–215</code> in your router's DHCP exclusion list to prevent conflicts.
-</div>
+<!-- CONFIGURATION -->
+<h2 id="vars">Configuration (inventory.ini)</h2>
+<p>Your <code>inventory.ini</code> serves as the single source of truth. Sensitive fields are now protected via variables:</p>
+<pre><code>[all:vars]
+ansible_password="{{ vault_ansible_password }}"
+remote_hosts="{{ vault_remote_hosts }}"
+k8s_version=1.34
+pod_cidr=10.244.0.0/16</code></pre>
 
 <!-- GETTING STARTED -->
-<h2 id="files">File Structure</h2>
-<div class="filetree">
-<span class="dir">~/Virtual_Machines/Ansible/</span><br>
-├── <span class="file">deploy.sh</span>          <span class="comment"># Single entry point — run this</span><br>
-├── <span class="file">site.yml</span>           <span class="comment"># Master playbook — imports all plays in order</span><br>
-├── <span class="file">inventory.ini</span>      <span class="comment"># Single source of truth — node IPs, credentials, cluster config</span><br>
-├── <span class="file">ansible.cfg</span>        <span class="comment"># Ansible settings (forks, log path)</span><br>
-├── <span class="file">Vagrantfile</span>        <span class="comment"># VM definitions — specs, IPs, provisioning</span><br>
-└── <span class="dir">playbooks/</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">provision_vms.yml</span>  <span class="comment"># Spin up VMs via vagrant up</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">prepare_nodes.yml</span>  <span class="comment"># OS prep on all K8s nodes</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">setup_lb.yml</span>       <span class="comment"># HAProxy on klb</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">masters.yml</span>        <span class="comment"># kubeadm init + master joins</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">workers.yml</span>        <span class="comment"># Worker node joins</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">setup_foundation.yml</span> <span class="comment"># kubectl setup on controller</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">teardown.yml</span>       <span class="comment"># Destroy everything</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;└── <span class="dir">tasks/</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">configure_network.yml</span> <span class="comment"># Netplan static IP config</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── <span class="file">install_packages.yml</span>  <span class="comment"># containerd, kubelet, kubeadm, kubectl</span>
-</div>
-
-<!-- DEPLOY.SH -->
-<h2 id="vars">inventory.ini — Complete Reference</h2>
-<p><code>inventory.ini</code> is the <strong>only file you need to edit</strong>. It has two parts:</p>
-<ul>
-  <li><strong>[all_nodes]</strong> — one line per VM with its IP, which host creates it, and its role</li>
-  <li><strong>[all:vars]</strong> — cluster-wide config: remote host credentials, VM specs, Kubernetes version</li>
-</ul>
-
-<h3>Node naming</h3>
-<p>These are the <strong>hostnames</strong> assigned to each VM. They're also used as the Ansible node name. You can rename them, but keep the pattern consistent with your <code>[all_nodes]</code> entries.</p>
-<table>
-  <tr><th>Hostname</th><th>Meaning</th><th>Role</th></tr>
-  <tr><td><code>klb</code></td><td>Kubernetes Load Balancer</td><td>Runs HAProxy — distributes API traffic to masters</td></tr>
-  <tr><td><code>kmaster-1/2/3</code></td><td>Kubernetes Masters</td><td>Run API server, etcd, scheduler (control plane)</td></tr>
-  <tr><td><code>kworker-1..5</code></td><td>Kubernetes Workers</td><td>Run application pods (data plane)</td></tr>
-</table>
-
-<h3>Complete annotated example</h3>
-<pre><code># ── Node definitions ──────────────────────────────────────────────────────────
-# ansible_host  = static LAN IP the VM will get (must be free on your network)
-# vagrant_host  = which physical machine creates this VM
-#                 "local"        → created on the machine running deploy.sh
-#                 "192.168.x.x"  → created on that remote machine via SSH
-# vm_role       = lb | master | worker  (sets default CPU/RAM/disk from vm_defaults)
-
-[all_nodes]
-klb       ansible_host=192.168.0.200 vagrant_host=192.168.0.129 vm_role=lb
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
-kmaster-2 ansible_host=192.168.0.202 vagrant_host=192.168.0.129 vm_role=master
-kmaster-3 ansible_host=192.168.0.203 vagrant_host=local vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker
-kworker-2 ansible_host=192.168.0.212 vagrant_host=local vm_role=worker
-kworker-3 ansible_host=192.168.0.213 vagrant_host=local vm_role=worker
-kworker-4 ansible_host=192.168.0.214 vagrant_host=192.168.0.129 vm_role=worker
-kworker-5 ansible_host=192.168.0.215 vagrant_host=192.168.0.129 vm_role=worker
-
-# ── Cluster-wide config ───────────────────────────────────────────────────────
-[all:vars]
-
-# VM SSH credentials — set by Vagrantfile, do not change unless you change the Vagrantfile
-ansible_user=admin
-ansible_password=admin
-ansible_become=yes
-ansible_become_password=admin
-ansible_ssh_common_args='-o StrictHostKeyChecking=no'
-
-# Remote hosts — one entry per physical machine that has vagrant_host=&lt;IP&gt; nodes above
-# Remove entirely if all nodes are vagrant_host=local (single server)
-# Add more entries for additional remote hosts: {"ip1": {...}, "ip2": {...}}
-remote_hosts={"192.168.0.129": {"user": "your_username", "pass": "your_password"}}
-
-# VM resource defaults per role — applied automatically based on vm_role
-# Override a specific node by adding vm_cpus/vm_mem/vm_disk on its line above
-vm_defaults={"lb": {"cpus": 2, "mem": "2GB", "disk": "10GB"}, "master": {"cpus": 4, "mem": "8GB", "disk": "40GB"}, "worker": {"cpus": 2, "mem": "4GB", "disk": "50GB"}}
-
-# Kubernetes version and pod network
-k8s_version=1.31
-pod_cidr=10.244.0.0/16
-
-# Where VM files are stored on each host machine
-vm_path_master=~/K8s_VMs/kmaster
-vm_path_worker=~/K8s_VMs/kworker
-
-[control]
-ansible_controller ansible_host=127.0.0.1 ansible_connection=local ansible_become=no</code></pre>
-
-<div class="callout info">
-  <strong>Overriding VM specs for a specific node</strong>
-  Add <code>vm_cpus</code>, <code>vm_mem</code>, or <code>vm_disk</code> directly on the node line to override the role default:
-  <pre style="margin-top:8px"><code>kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master vm_cpus=8 vm_mem=16GB</code></pre>
-</div>
-
-<!-- INVENTORY -->
-<h2 id="inventory">inventory.ini — Common Scenarios</h2>
-
-<div class="callout info">
-  <strong>Moving a node to a different host</strong>
-  Change <code>vagrant_host</code> on that line only. No other files need to change.
-  <pre style="margin-top:8px"><code>kworker-4 ansible_host=192.168.0.214 vagrant_host=local vm_role=worker  # moved to local</code></pre>
-</div>
-
-<div class="callout info">
-  <strong>Single server — all VMs on one machine</strong>
-  Set every node to <code>vagrant_host=local</code> and remove <code>remote_hosts</code> from <code>[all:vars]</code>.
-  <pre style="margin-top:8px"><code>klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=local vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker
-# ... all nodes vagrant_host=local</code></pre>
-</div>
-
-<div class="callout info">
-  <strong>Two remote hosts</strong>
-  Add both IPs to <code>remote_hosts</code> and assign nodes accordingly.
-  <pre style="margin-top:8px"><code>remote_hosts={"192.168.0.129": {"user": "user1", "pass": "pass1"}, "192.168.0.130": {"user": "user2", "pass": "pass2"}}
-
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=192.168.0.130 vm_role=worker</code></pre>
-</div>
-<!-- VARS.YML -->
-<h2 id="getting-started">Getting Started — New User Setup</h2>
-<p>Before running anything, one file needs to be configured for your environment. Everything else is automatic.</p>
-
-<h3>Step 1 — Configure inventory.ini</h3>
-<p>Open <code>inventory.ini</code> and set:</p>
-<ol>
-  <li><strong>Node IPs</strong> — set <code>ansible_host</code> to the IP each VM should get on your home/office network. Pick IPs that are not already used by other devices and are outside your router's DHCP range (check your router settings to see what range it auto-assigns)</li>
-  <li><strong>VM placement</strong> — set <code>vagrant_host=local</code> for VMs on this machine, or the remote machine's IP for VMs on another machine</li>
-  <li><strong>Remote credentials</strong> — fill in <code>remote_hosts</code> with the SSH user/password of each remote machine (skip if single server)</li>
-  <li><strong>VM specs</strong> — adjust <code>vm_defaults</code> if you want different CPU/RAM/disk per role</li>
-  <li><strong>K8s version</strong> — set <code>k8s_version</code> to the Kubernetes version you want</li>
-</ol>
-<div class="callout info">
-  <strong>How to find your machine's LAN IP</strong>
-  On macOS: <code>ipconfig getifaddr en0</code> (Wi-Fi) or <code>ipconfig getifaddr en1</code> (Ethernet).
-</div>
-<p>See the <a href="#vars">inventory.ini reference</a> for the complete annotated file.</p>
-
-<h3>Step 2 — Run deploy</h3>
-<pre><code>bash ~/Virtual_Machines/Ansible/deploy.sh</code></pre>
-
-<h3>What happens when you run deploy.sh</h3>
-<table>
-  <tr><th>Phase</th><th>What happens</th><th>Time</th></tr>
-  <tr><td>Tool check</td><td>Verifies Ansible and Vagrant are installed locally and on the remote host. Installs via Homebrew if missing.</td><td>~1 min</td></tr>
-  <tr><td>VM provisioning</td><td>Checks which VMs are unreachable. Runs <code>vagrant up</code> on the correct host for each missing VM. Reboots all VMs after creation.</td><td>~10 min</td></tr>
-  <tr><td>Node preparation</td><td>Sets hostnames, configures static IPs, disables swap, loads kernel modules, installs containerd + kubelet + kubeadm + kubectl, pre-pulls Kubernetes images on all nodes in parallel.</td><td>~5 min</td></tr>
-  <tr><td>Load balancer</td><td>Installs and configures HAProxy on <code>klb</code> to distribute API traffic across the 3 masters.</td><td>~1 min</td></tr>
-  <tr><td>Control plane</td><td>Runs <code>kubeadm init</code> on kmaster-1, deploys Calico CNI, then joins kmaster-2 and kmaster-3 one at a time.</td><td>~5 min</td></tr>
-  <tr><td>Workers</td><td>Joins all 5 worker nodes in parallel.</td><td>~2 min</td></tr>
-  <tr><td>Foundation</td><td>Copies <code>admin.conf</code> to <code>~/.kube/config</code> on the controller so <code>kubectl</code> works locally.</td><td>~1 min</td></tr>
-</table>
-
-<div class="callout info">
-  <strong>Re-running deploy.sh is safe.</strong>
-  All tasks are idempotent — if a VM is already running, it's skipped. If the cluster is already initialised, kubeadm tasks are skipped. Use this to resume a failed deploy or apply config changes.
-</div>
-
-<h3>What happens when you run teardown</h3>
-<pre><code>ansible-playbook -i inventory.ini playbooks/teardown.yml</code></pre>
-<table>
-  <tr><th>Phase</th><th>What happens</th></tr>
-  <tr><td>Reachability check</td><td>Identifies which nodes are still accessible via SSH.</td></tr>
-  <tr><td>kubeadm reset</td><td>Runs <code>kubeadm reset -f</code> on all reachable nodes to clean up Kubernetes state, iptables rules, and CNI config.</td></tr>
-  <tr><td>VM destruction</td><td>Runs <code>vagrant destroy -f</code> on all VMs — local ones directly, remote ones via SSH.</td></tr>
-  <tr><td>Cleanup</td><td>Deletes leftover <code>.vmwarevm</code> folders, clears <code>~/.kube/config</code>, and empties the VMware Fusion inventory on all hosts.</td></tr>
-</table>
-<div class="callout danger">
-  <strong>Destructive — cannot be undone.</strong>
-  All VMs and their data are permanently deleted. Run <code>bash deploy.sh</code> to rebuild from scratch.
-</div>
-
-<!-- FILE STRUCTURE -->
-<h2 id="deploy">Deploying the Cluster</h2>
-
-<h3>First-time setup</h3>
+<h2 id="getting-started">Getting Started</h2>
 <div class="steps">
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Install VMware Fusion</h4><p>Download and install VMware Fusion on all host machines. Ensure bridged networking (vmnet0) is configured to use your physical LAN adapter.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Install Vagrant VMware plugin</h4><pre><code>vagrant plugin install vagrant-vmware-desktop</code></pre></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Install sshpass</h4><pre><code>brew install hudochenkov/sshpass/sshpass</code></pre></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Clone/copy the Ansible directory</h4><p>Place all files at <code>~/Virtual_Machines/Ansible/</code> on the controller machine.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Update inventory.ini</h4><p>Set node IPs, <code>vagrant_host</code>, remote host credentials, and VM paths in <code>inventory.ini</code>. This is the only file you need to edit.</p></div></div>
-  <div class="step"><div class="step-num"></div><div class="step-content"><h4>Run deploy</h4><pre><code>bash ~/Virtual_Machines/Ansible/deploy.sh</code></pre><p>Total time: approximately 20–30 minutes on first run.</p></div></div>
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-content">
+      <h4>Update Inventory</h4>
+      <p>Configure your IPs and VM placement in <code>inventory.ini</code>.</p>
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-content">
+      <h4>Set Vault Pass</h4>
+      <p>Ensure <code>.vault_pass</code> has the correct key (Default: <code>Ansible12#$56</code>).</p>
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-content">
+      <h4>Run Deploy</h4>
+      <pre><code>bash deploy.sh</code></pre>
+    </div>
+  </div>
 </div>
 
-<h3>Verify the cluster</h3>
-<pre><code>kubectl get nodes -o wide
-kubectl get pods -A
-kubectl top nodes</code></pre>
-
-<h3>Re-running deploy.sh</h3>
-<p>Safe to re-run at any time. All tasks are idempotent:</p>
-<ul>
-  <li>VMs already running → vagrant up skipped</li>
-  <li>Packages already installed → apt tasks skipped</li>
-  <li>Cluster already initialised → kubeadm tasks skipped</li>
-  <li>HAProxy already configured → install/configure skipped</li>
-</ul>
-
-<!-- TEARDOWN -->
-<h2 id="deploy-sh">deploy.sh</h2>
-<p>The single entry point. Run from the Ansible directory:</p>
-<pre><code>bash ~/Virtual_Machines/Ansible/deploy.sh</code></pre>
-<p>Supports <code>--dry-run</code> flag to preview changes without applying them.</p>
-<h3>What it does</h3>
-<ul>
-  <li>Reads <code>inventory.ini</code> to extract host credentials and VM paths</li>
-  <li>Checks if <code>ansible</code> and <code>vagrant</code> are installed locally — installs via Homebrew if missing</li>
-  <li>Checks if <code>vagrant</code> is installed on the secondary host — installs if missing</li>
-  <li>Exports <code>VM_PATH_MASTER</code> and <code>VM_PATH_WORKER</code> environment variables used by the Vagrantfile</li>
-  <li>Runs <code>ansible-playbook -i inventory.ini site.yml</code></li>
-</ul>
-<pre><code>#!/bin/bash
-set -euo pipefail
-cd "$(dirname "$0")"
-
-# Parse VM paths from inventory.ini
-export VM_PATH_MASTER=$(grep 'vm_path_master' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
-export VM_PATH_WORKER=$(grep 'vm_path_worker' inventory.ini | awk -F'=' '{print $2}' | tr -d ' ')
-
-# Install tools if missing
-for tool in ansible vagrant; do
-  command -v $tool &>/dev/null || brew install $tool
-done
-
-# Check/install vagrant on all remote hosts (parsed from remote_hosts dict)
-python3 - << 'PYEOF'
-import json, re, subprocess, sys
-with open('inventory.ini') as f:
-    content = f.read()
-m = re.search(r'remote_hosts=(\{.+\})', content)
-if not m: sys.exit(0)
-for ip, creds in json.loads(m.group(1)).items():
-    subprocess.run(f"sshpass -p '{creds['pass']}' ssh -o StrictHostKeyChecking=no {creds['user']}@{ip} "
-                   f"'command -v vagrant || brew install --cask vagrant'", shell=True)
-PYEOF
-
-ansible-playbook -i inventory.ini site.yml</code></pre>
-
-<!-- VAGRANTFILE -->
-<h2 id="vagrantfile">Vagrantfile</h2>
-<p>Defines all 9 VMs with their specs, IPs, and provisioning script. Uses <code>vmware_desktop</code> provider. <strong>VM specs are no longer hardcoded here</strong> — the Vagrantfile reads them directly from <code>inventory.ini</code>.</p>
-
-<h3>VM Definitions</h3>
-<p>Each node gets a <code>vm_role</code> in <code>inventory.ini</code>. Resource defaults are applied per role from <code>vm_defaults</code> in <code>[all:vars]</code>. Override any node individually by adding <code>vm_cpus</code>, <code>vm_mem</code>, or <code>vm_disk</code> on its line.</p>
-<pre><code># Role defaults in [all:vars]
-vm_defaults={"lb": {"cpus": 2, "mem": "2GB", "disk": "10GB"}, "master": {"cpus": 4, "mem": "8GB", "disk": "40GB"}, "worker": {"cpus": 2, "mem": "4GB", "disk": "50GB"}}
-
-# Per-node — role applies defaults automatically
-klb       ansible_host=192.168.0.200 vagrant_host=... vm_role=lb
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=... vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=... vm_role=worker
-
-# Override a specific node
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=... vm_role=master vm_cpus=8 vm_mem=16384</code></pre>
-
-<h3>Provision Script (runs once on first boot)</h3>
-<ul>
-  <li>Creates <code>admin</code> user with password <code>admin</code> and passwordless sudo</li>
-  <li>Disables cloud-init networking</li>
-  <li>Reads the IP assigned to <code>eth1</code> and writes a static netplan config</li>
-  <li>Sends a gratuitous ARP to announce the VM's MAC/IP to the LAN</li>
-  <li>Sets <code>KUBELET_EXTRA_ARGS=--node-ip=&lt;eth1-ip&gt;</code> so kubelet advertises the correct IP</li>
-</ul>
-
-<h3>Network Adapters</h3>
-<table>
-  <tr><th>Adapter</th><th>VMware Type</th><th>Purpose</th></tr>
-  <tr><td>eth0 (ethernet0)</td><td>NAT</td><td>Vagrant SSH, internet access</td></tr>
-  <tr><td>eth1 (ethernet1)</td><td>Bridged (vmnet0)</td><td>Static LAN IP for Kubernetes</td></tr>
-</table>
-
-<div class="callout info">
-  <strong>Why two adapters?</strong>
-  eth0 (NAT) gives each VM internet access and a stable Vagrant SSH port. eth1 (bridged) gives each VM a real LAN IP that is reachable from other machines and other VMs — required for Kubernetes node-to-node communication.
-</div>
-
-<!-- ANSIBLE.CFG -->
-<h2 id="site">site.yml</h2>
-<p>The master playbook. Imports all plays in the correct order. Also builds dynamic Ansible groups from <code>vm_role</code> before any playbook runs.</p>
-<pre><code># Builds groups: masters, workers, lbs — from vm_role in inventory.ini
-- name: Build groups from vm_role
-  hosts: all_nodes
-  tasks:
-    - group_by:
-        key: "{{ vm_role }}s"
-
-- import_playbook: playbooks/provision_vms.yml    # 1. Start VMs
-- import_playbook: playbooks/prepare_nodes.yml    # 2. OS prep
-- import_playbook: playbooks/setup_lb.yml         # 3. HAProxy
-- import_playbook: playbooks/masters.yml          # 4. Control plane
-- import_playbook: playbooks/workers.yml          # 5. Workers
-- import_playbook: playbooks/setup_foundation.yml # 6. Local kubectl</code></pre>
-<div class="callout info">
-  <strong>Order matters</strong>
-  HAProxy (setup_lb) must run before masters.yml because kubeadm init uses the LB endpoint <code>192.168.0.200:6443</code> as the control plane endpoint.
-</div>
-
-
-<!-- PROVISION VMS -->
-<h2 id="provision">provision_vms.yml</h2>
-<p>Checks which nodes are unreachable (not yet created) and runs <code>vagrant up</code> on the appropriate host. After VMs are up, reboots all of them so the provision script's netplan changes take effect.</p>
-
-<h3>Key Logic</h3>
-<ul>
-  <li>Pings all nodes on port 22 with a 5-second timeout</li>
-  <li>Splits unreachable nodes into <code>local_unreachable</code> (vagrant_host=local) and <code>remote_unreachable</code> (grouped by remote host IP) lists</li>
-  <li>Runs <code>vagrant up</code> on the secondary host via SSH for its nodes, and locally for the controller's nodes — both in parallel (async)</li>
-  <li>Waits for both <code>vagrant up</code> operations to complete</li>
-  <li>Runs <code>vagrant reload</code> on all VMs to apply netplan changes</li>
-  <li>Waits for all nodes to accept SSH connections before proceeding</li>
-</ul>
-
-<div class="callout info">
-  <strong>Idempotent</strong>
-  If all VMs are already running, all vagrant tasks are skipped. Re-running deploy.sh is safe.
-</div>
-
-<!-- PREPARE NODES -->
-<h2 id="prepare">prepare_nodes.yml</h2>
-<p>Runs on all K8s nodes (masters + workers). Prepares the OS for Kubernetes.</p>
-
-<h3>Tasks</h3>
-<table>
-  <tr><th>Task</th><th>What it does</th></tr>
-  <tr><td>Set hostname</td><td>Sets hostname to match inventory name (e.g. <code>kmaster-1</code>)</td></tr>
-  <tr><td>Ensure DNS is configured</td><td>Includes <code>tasks/configure_network.yml</code></td></tr>
-  <tr><td>Disable swap</td><td><code>swapoff -a</code> + removes swap from <code>/etc/fstab</code></td></tr>
-  <tr><td>Load kernel modules</td><td>Loads <code>overlay</code> and <code>br_netfilter</code>, persists to <code>/etc/modules-load.d/k8s.conf</code></td></tr>
-  <tr><td>Set sysctl params</td><td>Enables IP forwarding and bridge netfilter for Kubernetes networking</td></tr>
-  <tr><td>Apply sysctl</td><td>Applies sysctl settings immediately</td></tr>
-  <tr><td>Install packages</td><td>Includes <code>tasks/install_packages.yml</code></td></tr>
-  <tr><td>Update /etc/hosts</td><td>Adds all cluster node IPs and hostnames to <code>/etc/hosts</code> on every node so nodes can reach each other by name (e.g. <code>ping kmaster-1</code>)</td></tr>
-</table>
-
-<!-- SETUP LB -->
-<h2 id="setup-lb">setup_lb.yml</h2>
-<p>Installs and configures HAProxy on <code>klb</code> as the Kubernetes API load balancer.</p>
-
-<h3>HAProxy Configuration</h3>
-<pre><code>frontend k8s-api
-    bind *:6443
-    mode tcp
-    default_backend k8s-masters
-
-backend k8s-masters
-    mode tcp
-    balance leastconn
-    option tcp-check
-    server kmaster-1 192.168.0.201:6443 check
-    server kmaster-2 192.168.0.202:6443 check
-    server kmaster-3 192.168.0.203:6443 check</code></pre>
-
-<p>All <code>kubectl</code> and <code>kubeadm</code> traffic goes to <code>192.168.0.200:6443</code>. HAProxy distributes it across the 3 masters using least-connections balancing.</p>
-
-<h3>Idempotency Check</h3>
-<div class="callout info">
-  <strong>What is Idempotency?</strong>
-  Idempotency means running the same operation multiple times produces the same result — no duplicates, no errors, no unintended changes. Before doing something expensive (like installing HAProxy or running <code>kubeadm init</code>), each playbook first checks if it's already done. If yes, the task is skipped entirely.
-  <br><br>
-  <strong>Practical benefit:</strong> if <code>bash deploy.sh</code> fails halfway, just re-run it — it picks up from where it left off without breaking what already worked. Running it on a fully running cluster completes in minutes with mostly <code>ok</code> (skipped) tasks.
-</div>
-<pre><code>if systemctl is-active haproxy &>/dev/null && grep -q 'k8s-api' /etc/haproxy/haproxy.cfg; then
-  echo ready
-else
-  echo missing
-fi</code></pre>
-<p>Install and configure tasks only run when the check returns <code>missing</code>.</p>
-
-<!-- MASTERS -->
-<h2 id="masters">masters.yml</h2>
-<p>Bootstraps the control plane. Runs in two plays: first master init, then sequential joins for masters 2 and 3.</p>
-
-<h3>Play 1 — Bootstrap kmaster-1</h3>
-<table>
-  <tr><th>Task</th><th>Details</th></tr>
-  <tr><td>Check if already in cluster</td><td>Tests for <code>/etc/kubernetes/admin.conf</code> — skips all tasks if found</td></tr>
-  <tr><td>Set kubelet node IP</td><td>Writes <code>KUBELET_EXTRA_ARGS=--node-ip=&lt;eth1-ip&gt;</code> to <code>/etc/default/kubelet</code> — IP read from <code>hostvars</code></td></tr>
-  <tr><td>kubeadm init</td><td>Initialises cluster with LB endpoint, pod CIDR, and uploads certs for HA join</td></tr>
-  <tr><td>Save join commands</td><td>Saves kubeadm output to <code>/tmp/kubeadm_out.txt</code></td></tr>
-  <tr><td>Fetch join commands</td><td>Copies the file to the Ansible controller for reference</td></tr>
-  <tr><td>Setup kubectl</td><td>Copies <code>admin.conf</code> to <code>/home/admin/.kube/config</code></td></tr>
-  <tr><td>Deploy Calico</td><td>Installs tigera-operator, applies Installation CR with pod CIDR, waits for calico-node pods to be ready</td></tr>
-</table>
-
-<h3>kubeadm init flags</h3>
-<pre><code>kubeadm init \
-  --control-plane-endpoint="{{ hostvars['klb']['ansible_host'] }}:6443" \  # HAProxy LB IP from inventory
-  --upload-certs \                                   # Enables HA master join
-  --pod-network-cidr="{{ pod_cidr }}" \             # From inventory.ini [all:vars]
-  --apiserver-advertise-address="{{ hostvars['kmaster-1']['ansible_host'] }}" \  # From inventory
-  --node-name=kmaster-1</code></pre>
-
-<h3>Play 2 — Join kmaster-2 and kmaster-3 (serial: 1)</h3>
-<p>Runs one master at a time to avoid etcd split-brain. For each master:</p>
-<ul>
-  <li>Generates a fresh certificate key from kmaster-1 (<code>kubeadm init phase upload-certs --upload-certs</code>)</li>
-  <li>Generates a fresh join token from kmaster-1</li>
-  <li>Sets <code>KUBELET_EXTRA_ARGS=--node-ip=&lt;eth1-ip&gt;</code></li>
-  <li>Runs the join command with <code>--control-plane --certificate-key</code> and <code>--apiserver-advertise-address</code></li>
-  <li>Restarts containerd after join</li>
-</ul>
-
-<!-- WORKERS -->
-<h2 id="workers">workers.yml</h2>
-<p>Joins all 5 worker nodes in parallel.</p>
-<table>
-  <tr><th>Task</th><th>Details</th></tr>
-  <tr><td>Check if already in cluster</td><td>Tests for <code>/etc/kubernetes/kubelet.conf</code></td></tr>
-  <tr><td>Generate worker join command</td><td>Runs once on kmaster-1, shared across all workers</td></tr>
-  <tr><td>Set kubelet node IP</td><td>Sets <code>--node-ip</code> to the node's <code>eth1</code> IP</td></tr>
-  <tr><td>Join cluster</td><td>Runs the join command</td></tr>
-  <tr><td>Restart containerd</td><td>Ensures CNI is picked up after join</td></tr>
-</table>
-
-<!-- FOUNDATION -->
-<h2 id="foundation">setup_foundation.yml</h2>
-<p>Runs on the Ansible controller (local machine). Sets up <code>kubectl</code> access on the controller so the cluster is immediately usable.</p>
-<table>
-  <tr><th>Task</th><th>Details</th></tr>
-  <tr><td>Install kubectl</td><td>Installs via Homebrew if not already present</td></tr>
-  <tr><td>Create ~/.kube</td><td>Creates the kubeconfig directory</td></tr>
-  <tr><td>Copy admin.conf</td><td>SSHes into kmaster-1 and copies <code>/etc/kubernetes/admin.conf</code> to <code>~/.kube/config</code></td></tr>
-  <tr><td>Verify kubectl</td><td>Runs <code>kubectl get nodes</code> and prints output</td></tr>
-  <tr><td>Update /etc/hosts</td><td>Adds all cluster node IPs and hostnames to the controller's <code>/etc/hosts</code> so you can <code>ping kmaster-1</code> from your terminal</td></tr>
-  <tr><td>Install metrics-server</td><td>Installs metrics-server with <code>--kubelet-insecure-tls</code> and <code>--kubelet-preferred-address-types=InternalIP</code> flags — required for bare-metal clusters. Enables <code>kubectl top nodes/pods</code> and HPA.</td></tr>
-  <tr><td>Wait for Calico</td><td>Waits for all calico-node pods to be <code>Ready</code> before finishing — prevents CoreDNS/pod sandbox failures caused by CNI not being initialized</td></tr>
-  <tr><td>Restart kube-proxy</td><td>Restarts kube-proxy to rebuild iptables rules — prevents service IP routing failures after node reboots</td></tr>
-</table>
-
-<!-- CONFIGURE NETWORK -->
-<h2 id="configure-network">tasks/configure_network.yml</h2>
-<p>Included by both <code>prepare_nodes.yml</code> and <code>setup_lb.yml</code>. Writes a clean static netplan config on every run.</p>
-<pre><code># Removes all existing netplan files
-# Writes /etc/netplan/99-static.yaml:
-network:
-  version: 2
-  ethernets:
-    eth0:
-      dhcp4: true
-      dhcp4-overrides:
-        route-metric: 200      # Lower priority than eth1
-      nameservers:
-        addresses: [8.8.8.8, 8.8.4.4]
-    eth1:
-      dhcp4: no
-      addresses: [192.168.0.201/24]   # Static IP from inventory
-      post-up:
-        - arping -c 3 -A -I eth1 192.168.0.201  # Gratuitous ARP on boot</code></pre>
-
-<div class="callout info">
-  <strong>Why gratuitous ARP?</strong>
-  After a VM reboots, the LAN's ARP table may have expired. Without a gratuitous ARP broadcast, other machines can't reach the VM until it sends traffic first. The <code>post-up</code> arping ensures the VM announces itself immediately on every boot.
-</div>
-
-<!-- INSTALL PACKAGES -->
-<h2 id="install-packages">tasks/install_packages.yml</h2>
-<p>Installs all required packages on K8s nodes. Each task uses <code>args: creates:</code> for idempotency — skipped if the target file already exists.</p>
-
-<table>
-  <tr><th>Task</th><th>Installs</th><th>Idempotency check</th></tr>
-  <tr><td>Install base packages</td><td>conntrack, containerd, curl, gpg, arping</td><td><code>/usr/bin/containerd</code> exists</td></tr>
-  <tr><td>Configure containerd</td><td>Generates default config, enables SystemdCgroup</td><td><code>/etc/containerd/config.toml</code> exists</td></tr>
-  <tr><td>Add Kubernetes apt repo</td><td>GPG key + apt source for k8s packages</td><td><code>/etc/apt/keyrings/kubernetes-apt-keyring.gpg</code> exists</td></tr>
-  <tr><td>Install kubelet kubeadm kubectl</td><td>kubelet, kubeadm, kubectl (held at version)</td><td><code>/usr/bin/kubelet</code> exists</td></tr>
-  <tr><td>Pre-pull Kubernetes images</td><td>All kubeadm required images</td><td><code>/var/lib/k8s-images-pulled</code> exists</td></tr>
-</table>
-
-<div class="callout warn">
-  <strong>needrestart workaround</strong>
-  Ubuntu 22.04 installs <code>needrestart</code> which hooks into dpkg and prompts interactively during package installs. The playbook removes it and deletes its hook files before any apt install to prevent blocking.
-</div>
-
-
-<!-- DEPLOY -->
 <h2 id="teardown">Teardown</h2>
-<p>Destroys the entire cluster and all VMs. Run with:</p>
-<pre><code>ansible-playbook -i inventory.ini playbooks/teardown.yml</code></pre>
+<p>To safely destroy the cluster and clean up all resources:</p>
+<pre><code>bash teardown.sh</code></pre>
+<p>This script resets Kubernetes on all nodes, destroys the VMs, and cleans up your local <code>/etc/hosts</code> and <code>kubeconfig</code> files.</p>
 
-<h3>What teardown does</h3>
-<table>
-  <tr><th>Step</th><th>Action</th></tr>
-  <tr><td>1. Check reachability</td><td>Identifies which nodes are still reachable via SSH</td></tr>
-  <tr><td>2. kubeadm reset</td><td>Runs <code>kubeadm reset -f</code> on all reachable nodes to clean up Kubernetes state</td></tr>
-  <tr><td>3. Kill vmware-vmx</td><td>Force-kills any lingering VMware processes on all hosts</td></tr>
-  <tr><td>4. vagrant destroy</td><td>Destroys all VMs — local ones directly, remote ones via SSH</td></tr>
-  <tr><td>5. Remove VM folders</td><td>Deletes leftover <code>.vmwarevm</code> directories from all hosts</td></tr>
-  <tr><td>6. Remove kubeconfig</td><td>Deletes <code>~/.kube/config</code> from the controller</td></tr>
-  <tr><td>7. Clean /etc/hosts</td><td>Removes cluster node entries from the controller's <code>/etc/hosts</code></td></tr>
-  <tr><td>8. Clear VMware inventory</td><td>Empties the VMware Fusion <code>vmInventory</code> file on all hosts so Fusion doesn't show stale VMs</td></tr>
-</table>
-
-<div class="callout success">
-  <strong>Idempotent teardown</strong>
-  If a VM is already down or unreachable, teardown skips kubeadm reset for that node and proceeds. All tasks use <code>ignore_errors: true</code> so a partial failure doesn't stop the cleanup.
-</div>
-
-<div class="callout danger">
-  <strong>Destructive — cannot be undone</strong>
-  Teardown permanently deletes all VMs and their data. There is no confirmation prompt. After teardown, run <code>bash deploy.sh</code> to rebuild from scratch.
-</div>
-
-<!-- TROUBLESHOOTING -->
-<h2 id="single-server">Single Server Setup</h2>
-<div class="single-server">
-  <h3>Running All VMs on One Machine</h3>
-  <p>If you only have one machine, all 9 VMs run locally. Configure <code>inventory.ini</code> as follows:</p>
-</div>
-
-<div class="callout info">
-  <strong>Only needed for single server</strong>
-  The steps below only apply if you want to run all VMs on one machine. For a multi-server setup, no changes are needed — just set <code>vagrant_host</code> per node in inventory.ini.
-</div>
-
-<h3>1. Set all nodes to vagrant_host=local</h3>
-<p>Change every node's <code>vagrant_host</code> to <code>local</code>:</p>
-<pre><code>[all_nodes]
-klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
-kmaster-1 ansible_host=192.168.0.201 vagrant_host=local vm_role=master
-kmaster-2 ansible_host=192.168.0.202 vagrant_host=local vm_role=master
-kmaster-3 ansible_host=192.168.0.203 vagrant_host=local vm_role=master
-kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker
-kworker-2 ansible_host=192.168.0.212 vagrant_host=local vm_role=worker
-kworker-3 ansible_host=192.168.0.213 vagrant_host=local vm_role=worker
-kworker-4 ansible_host=192.168.0.214 vagrant_host=local vm_role=worker
-kworker-5 ansible_host=192.168.0.215 vagrant_host=local</code></pre>
-
-<h3>2. provision_vms.yml and teardown.yml</h3>
-<p>No changes needed. Since all nodes have <code>vagrant_host=local</code>, the playbooks automatically run everything locally and skip all remote SSH tasks.</p>
-
-<h3>3. Omit remote_hosts from [all:vars]</h3>
-<p>The <code>remote_hosts</code> entry is only needed when VMs run on a remote machine. For single server, leave it out entirely.</p>
-
-<h3>4. Resource requirements for single server</h3>
-<table>
-  <tr><th>Node</th><th>vCPU</th><th>RAM</th><th>Disk</th></tr>
-  <tr><td>klb</td><td>2</td><td>2 GB</td><td>10 GB</td></tr>
-  <tr><td>kmaster-1/2/3 (each)</td><td>4</td><td>8 GB</td><td>40 GB</td></tr>
-  <tr><td>kworker-1 to 5 (each)</td><td>2</td><td>4 GB</td><td>50 GB</td></tr>
-  <tr><td><strong>Total</strong></td><td><strong>26 vCPU</strong></td><td><strong>50 GB RAM</strong></td><td><strong>320 GB disk</strong></td></tr>
-</table>
-<div class="callout warn">
-  <strong>Minimum recommended</strong>
-  64 GB RAM and 500 GB free disk on the host machine. For lighter setups, reduce worker count to 2–3 and master RAM to 4 GB each.
-</div>
-
-
-<!-- FILE STRUCTURE -->
 <h2 id="troubleshooting">Troubleshooting</h2>
-
-<h3>Node unreachable after reboot</h3>
-<p>The VM's MAC address is not in the LAN's ARP table. The <code>post-up arping</code> in netplan should handle this automatically. If it still happens:</p>
-<pre><code># Via Vagrant SSH on the host machine
-vagrant ssh &lt;node-name&gt; -- 'sudo ip link set eth1 down && sudo ip link set eth1 up'</code></pre>
-
-<h3>dpkg / apt stuck during package install</h3>
-<p>The <code>needrestart</code> hook blocks dpkg interactively. Kill it and retry:</p>
-<pre><code>sudo pkill -9 -f 'apt-get|dpkg'
-sudo rm -f /var/lib/dpkg/lock* /var/cache/apt/archives/lock
-sudo dpkg --configure -a --force-confdef</code></pre>
-
-<h3>kubectl top nodes — Metrics API not available</h3>
-<p>Metrics server lost connectivity. Restart it:</p>
-<pre><code>kubectl rollout restart deployment/metrics-server -n kube-system</code></pre>
-
-<h3>Calico using wrong network interface</h3>
-<p>If pods can't communicate across nodes, Calico may be using <code>eth0</code> (NAT) instead of <code>eth1</code> (bridged). This is handled automatically via the <code>VXLANCrossSubnet</code> encapsulation in the Installation CR. If it still occurs, verify Calico is binding to <code>eth1</code>:</p>
-<pre><code>kubectl get installation default -o yaml | grep -A5 ipPools</code></pre>
-
-<h3>HAProxy install skipped but not configured</h3>
-<p>The idempotency check uses a shell <code>if/else</code> block. If it returns unexpected output, the install is skipped. Verify manually:</p>
-<pre><code>ssh admin@192.168.0.200 'systemctl is-active haproxy && grep k8s-api /etc/haproxy/haproxy.cfg'</code></pre>
-
-<h3>Pod stuck in CreateContainerError — name reserved</h3>
-<p>Containerd has a stale container name reservation from before a reboot. Restart containerd on the affected node:</p>
-<pre><code># Find which node the pod is on
-kubectl get pod &lt;pod-name&gt; -n &lt;namespace&gt; -o jsonpath='{.spec.nodeName}'
-
-# Restart containerd on that node
-ssh admin@&lt;node-ip&gt; 'sudo systemctl restart containerd'
-
-# Delete the stuck pod so it reschedules
-kubectl delete pod &lt;pod-name&gt; -n &lt;namespace&gt;</code></pre>
-
-<h3>CoreDNS / pods stuck after reboot</h3>
-<p>After a node reboot, Calico CNI may not be fully initialized when pods try to start, and kube-proxy may have stale iptables rules. Fix:</p>
-<pre><code>kubectl wait --namespace calico-system --for=condition=ready pod --selector=k8s-app=calico-node --timeout=120s
-kubectl rollout restart daemonset/kube-proxy -n kube-system
-kubectl delete pods -n kube-system -l k8s-app=kube-dns</code></pre>
-
-<h3>kmaster-3 high restart count</h3>
-<p>The API server on kmaster-3 may restart frequently if it can't reach etcd on the other masters. Check etcd health:</p>
-<pre><code>ssh admin@192.168.0.201 'sudo etcdctl --endpoints=https://127.0.0.1:2379 \
-  --cacert=/etc/kubernetes/pki/etcd/ca.crt \
-  --cert=/etc/kubernetes/pki/etcd/server.crt \
-  --key=/etc/kubernetes/pki/etcd/server.key \
-  endpoint health --cluster'</code></pre>
-
-<h3>Worker node stuck in NotReady after join</h3>
-<p>Restart containerd and kubelet together:</p>
-<pre><code>ssh admin@&lt;worker-ip&gt; 'sudo systemctl restart containerd && sudo systemctl restart kubelet'</code></pre>
+<ul>
+  <li><strong>Vault Errors</strong>: Ensure <code>.vault_pass</code> matches the encryption key of <code>vault.yml</code>.</li>
+  <li><strong>Networking</strong>: Static IPs must be free on your network. The cluster communicates over <code>eth1</code> (bridged).</li>
+  <li><strong>VMware Issues</strong>: If VMs fail to start, verify that VMware Fusion has <code>vmnet0</code> (Bridged) configured correctly.</li>
+</ul>
 
 </main>
 </div>

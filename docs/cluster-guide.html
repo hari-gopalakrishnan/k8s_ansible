@@ -70,6 +70,12 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   td { padding: 9px 12px; border: 1px solid var(--border); vertical-align: top; }
   tr:nth-child(even) td { background: var(--surface); }
 
+  /* File tree */
+  .filetree { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: monospace; font-size: 13px; line-height: 1.8; }
+  .filetree .dir { color: var(--accent); }
+  .filetree .file { color: var(--text); }
+  .filetree .comment { color: var(--muted); }
+
   /* Steps */
   .steps { counter-reset: step; }
   .step { display: flex; gap: 16px; margin-bottom: 20px; }
@@ -92,6 +98,22 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   .arch-box .node .ip { color: var(--accent); font-family: monospace; font-size: 12px; }
   .arch-box .node .role { color: var(--muted); font-size: 11px; }
 
+  /* Single server section */
+  .single-server { background: linear-gradient(135deg, #1a2a1a, #12141e); border: 1px solid var(--success); border-radius: 12px; padding: 24px; margin: 16px 0; }
+  .single-server h3 { color: var(--success); margin-top: 0; }
+  /* Responsive */
+  .menu-toggle { display: none; position: fixed; top: 12px; left: 12px; z-index: 1000; background: var(--accent); border: none; border-radius: 6px; padding: 8px 10px; cursor: pointer; color: #fff; font-size: 18px; line-height: 1; }
+  @media (max-width: 768px) {
+    .menu-toggle { display: block; }
+    nav { position: fixed; left: -260px; top: 0; height: 100vh; z-index: 999; transition: left 0.25s ease; }
+    nav.open { left: 0; box-shadow: 4px 0 20px rgba(0,0,0,0.5); }
+    main { padding: 20px 16px; }
+    .arch { grid-template-columns: 1fr; }
+    pre { font-size: 11px; }
+    table { font-size: 12px; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 17px; }
+  }
 </style>
 </head>
 <body>
@@ -110,10 +132,25 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
     <li class="section">Configuration</li>
     <li><a href="#files">File Structure</a></li>
     <li><a href="#vars">inventory.ini ★</a></li>
-    <li class="section">Operations</li>
+    <li><a href="#inventory">inventory — Scenarios</a></li>
+    <li class="section">Running the Cluster</li>
     <li><a href="#getting-started">Getting Started</a></li>
     <li><a href="#deploy">Deploy Steps</a></li>
+    <li class="section">How It Works</li>
+    <li><a href="#deploy-sh">deploy.sh</a></li>
+    <li><a href="#vagrantfile">Vagrantfile</a></li>
+    <li><a href="#site">site.yml</a></li>
+    <li><a href="#provision">1. provision_vms.yml</a></li>
+    <li><a href="#prepare">2. prepare_nodes.yml</a></li>
+    <li><a href="#setup-lb">3. setup_lb.yml</a></li>
+    <li><a href="#masters">4. masters.yml</a></li>
+    <li><a href="#workers">5. workers.yml</a></li>
+    <li><a href="#foundation">6. setup_foundation.yml</a></li>
+    <li><a href="#configure-network">configure_network.yml</a></li>
+    <li><a href="#install-packages">install_packages.yml</a></li>
+    <li class="section">Operations</li>
     <li><a href="#teardown">Teardown</a></li>
+    <li><a href="#single-server">Single Server Setup</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
   </ul>
 </nav>
@@ -241,74 +278,239 @@ document.addEventListener('click', e => { if (e.target.closest('nav a')) documen
   <text x="170" y="404" fill="#7a80a0" font-size="10" font-family="sans-serif">kubelet / pod scheduling</text>
 </svg>
 
+<h3>Network Design</h3>
+<table>
+  <tr><th>Interface</th><th>Type</th><th>Purpose</th></tr>
+  <tr><td><code>eth0</code></td><td>NAT (DHCP)</td><td>Vagrant SSH access + internet (apt, image pulls)</td></tr>
+  <tr><td><code>eth1</code></td><td>Bridged (static)</td><td>Kubernetes cluster networking, node-to-node communication</td></tr>
+</table>
+<p>Calico CNI uses VXLAN over <code>eth1</code> for pod-to-pod networking across nodes. Pod CIDR: <code>10.244.0.0/16</code>.</p>
+
+<h3>Deployment Flow</h3>
+<div class="steps">
+  <div class="step"><div class="step-num">1</div><div class="step-content"><h4>provision_vms.yml</h4><p>Checks which VMs are unreachable and runs <code>vagrant up</code> on the appropriate host. Reboots all VMs after provisioning.</p></div></div>
+  <div class="step"><div class="step-num">2</div><div class="step-content"><h4>prepare_nodes.yml</h4><p>Sets hostnames, configures static IPs via netplan, disables swap, loads kernel modules, installs containerd + kubelet + kubeadm + kubectl, pre-pulls Kubernetes images.</p></div></div>
+  <div class="step"><div class="step-num">3</div><div class="step-content"><h4>setup_lb.yml</h4><p>Installs and configures HAProxy on <code>klb</code> to load balance the Kubernetes API across all 3 masters on port 6443.</p></div></div>
+  <div class="step"><div class="step-num">4</div><div class="step-content"><h4>masters.yml</h4><p>Runs <code>kubeadm init</code> on kmaster-1, deploys Calico CNI, then joins kmaster-2 and kmaster-3 sequentially as control plane nodes.</p></div></div>
+  <div class="step"><div class="step-num">5</div><div class="step-content"><h4>workers.yml</h4><p>Joins all 5 worker nodes to the cluster in parallel using a fresh join token from kmaster-1.</p></div></div>
+  <div class="step"><div class="step-num">6</div><div class="step-content"><h4>setup_foundation.yml</h4><p>Copies <code>admin.conf</code> to the local machine, sets up <code>kubectl</code>.</p></div></div>
+</div>
+
 <!-- SECURITY -->
-<h2 id="security">Security & Secrets</h2>
-<p>This project implements <strong>Ansible Vault</strong> to ensure that no sensitive credentials (SSH passwords, machine login details, etc.) are stored in plaintext.</p>
+<h2 id="security">Security & Secrets (Ansible Vault)</h2>
+<p>This project implements <strong>Ansible Vault</strong> to ensure that no sensitive credentials (SSH passwords, machine login details, etc.) are stored in plaintext. This ensures that the code can be safely shared or committed to source control.</p>
 <div class="callout info">
   <strong>How secrets are managed:</strong>
   <ul>
-    <li><strong>Encrypted File</strong>: <code>group_vars/all/vault.yml</code> stores all passwords.</li>
-    <li><strong>Password File</strong>: <code>.vault_pass</code> contains the master key used to unlock the vault.</li>
-    <li><strong>Automation</strong>: Both <code>deploy.sh</code> and <code>teardown.sh</code> automatically use the vault password file to provide a seamless experience.</li>
+    <li><strong>Encrypted File</strong>: <code>group_vars/all/vault.yml</code> stores all passwords, including the <code>remote_hosts</code> dictionary and <code>ansible_password</code>.</li>
+    <li><strong>Password File</strong>: <code>.vault_pass</code> contains the master key used to unlock the vault. This file is added to <code>.gitignore</code>.</li>
+    <li><strong>Automatic Decryption</strong>: Both <code>deploy.sh</code> and <code>teardown.sh</code> resolve these variables automatically using <code>ansible-inventory</code>, so you don't need to manually decrypt them.</li>
+    <li><strong>Vagrant Integration</strong>: The <code>Vagrantfile</code> pulls the bootstrap password directly from the vault during VM creation.</li>
   </ul>
 </div>
 
-<!-- PREREQUISITES -->
 <h2 id="prereqs">Prerequisites</h2>
+
+<h3>On the Ansible Controller (machine running deploy.sh)</h3>
 <table>
-  <tr><th>Tool</th><th>Notes</th></tr>
-  <tr><td>macOS</td><td>Tested on Apple Silicon and Intel</td></tr>
-  <tr><td>VMware Fusion</td><td>Desktop virtualization provider</td></tr>
-  <tr><td>Ansible 2.14+</td><td>Orchestration engine</td></tr>
-  <tr><td>Vagrant 2.3+</td><td>VM lifecycle management</td></tr>
-  <tr><td>sshpass</td><td>Required for remote machine automation</td></tr>
+  <tr><th>Tool</th><th>Version</th><th>Notes</th></tr>
+  <tr><td>macOS</td><td>Ventura or later</td><td>Apple Silicon (ARM64) supported</td></tr>
+  <tr><td>Homebrew</td><td>Any</td><td>Used to install Ansible and Vagrant</td></tr>
+  <tr><td>Ansible</td><td>2.14+</td><td>Auto-installed by deploy.sh if missing</td></tr>
+  <tr><td>Vagrant</td><td>2.3+</td><td>Auto-installed by deploy.sh if missing</td></tr>
+  <tr><td>VMware Fusion</td><td>13+</td><td>Must be installed manually</td></tr>
+  <tr><td>Vagrant VMware Plugin</td><td>Any</td><td><code>vagrant plugin install vagrant-vmware-desktop</code></td></tr>
+  <tr><td>sshpass</td><td>Any</td><td><code>brew install hudochenkov/sshpass/sshpass</code></td></tr>
 </table>
 
-<!-- CONFIGURATION -->
-<h2 id="vars">Configuration (inventory.ini)</h2>
-<p>Your <code>inventory.ini</code> serves as the single source of truth. Sensitive fields are now protected via variables:</p>
-<pre><code>[all:vars]
-ansible_password="{{ vault_ansible_password }}"
-remote_hosts="{{ vault_remote_hosts }}"
-k8s_version=1.34
-pod_cidr=10.244.0.0/16</code></pre>
+<h3>On Secondary Hosts (if using multiple machines)</h3>
+<table>
+  <tr><th>Tool</th><th>Notes</th></tr>
+  <tr><td>Homebrew</td><td>At <code>/opt/homebrew/bin/brew</code></td></tr>
+  <tr><td>Vagrant</td><td>At <code>/usr/local/bin/vagrant</code></td></tr>
+  <tr><td>VMware Fusion</td><td>Must be installed manually</td></tr>
+  <tr><td>Vagrant VMware Plugin</td><td>Same as above</td></tr>
+  <tr><td>SSH access</td><td>Password-based SSH must be enabled from the controller</td></tr>
+</table>
 
-<!-- GETTING STARTED -->
-<h2 id="getting-started">Getting Started</h2>
-<div class="steps">
-  <div class="step">
-    <div class="step-num">1</div>
-    <div class="step-content">
-      <h4>Update Inventory</h4>
-      <p>Configure your IPs and VM placement in <code>inventory.ini</code>.</p>
-    </div>
-  </div>
-  <div class="step">
-    <div class="step-num">2</div>
-    <div class="step-content">
-      <h4>Set Vault Pass</h4>
-      <p>Ensure <code>.vault_pass</code> has the correct key (Default: <code>Ansible12#$56</code>).</p>
-    </div>
-  </div>
-  <div class="step">
-    <div class="step-num">3</div>
-    <div class="step-content">
-      <h4>Run Deploy</h4>
-      <pre><code>bash deploy.sh</code></pre>
-    </div>
-  </div>
+<h3>Network Requirements</h3>
+<ul>
+  <li>All machines on the same LAN subnet (e.g. <code>192.168.0.0/24</code>)</li>
+  <li>Static IPs <code>192.168.0.200–215</code> must be free (not assigned by DHCP)</li>
+  <li>Bridged networking (<code>vmnet0</code>) must be configured in VMware Fusion to use the physical LAN adapter</li>
+  <li>Internet access required for apt packages and container image pulls</li>
+</ul>
+
+<div class="callout warn">
+  <strong>Important</strong>
+  Reserve the IP range <code>192.168.0.200–215</code> in your router's DHCP exclusion list to prevent conflicts.
 </div>
 
+<!-- FILE STRUCTURE -->
+<h2 id="files">File Structure</h2>
+<div class="filetree">
+<span class="dir">~/Virtual_Machines/Ansible/</span><br>
+├── <span class="file">deploy.sh</span>          <span class="comment"># Single entry point — run this</span><br>
+├── <span class="file">site.yml</span>           <span class="comment"># Master playbook — imports all plays in order</span><br>
+├── <span class="file">inventory.ini</span>      <span class="comment"># Single source of truth — node IPs, cluster config</span><br>
+├── <span class="file">ansible.cfg</span>        <span class="comment"># Ansible settings (forks, vault password file)</span><br>
+├── <span class="file">Vagrantfile</span>        <span class="comment"># VM definitions — specs, IPs, provisioning</span><br>
+├── <span class="file">.vault_pass</span>        <span class="comment"># Local vault decryption key (hidden)</span><br>
+├── <span class="dir">group_vars/all/</span><br>
+│&nbsp;&nbsp; └── <span class="file">vault.yml</span>      <span class="comment"># Encrypted secrets (passwords, remote host credentials)</span><br>
+└── <span class="dir">playbooks/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">provision_vms.yml</span>  <span class="comment"># Spin up VMs via vagrant up</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">prepare_nodes.yml</span>  <span class="comment"># OS prep on all K8s nodes</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">setup_lb.yml</span>       <span class="comment"># HAProxy on klb</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">masters.yml</span>        <span class="comment"># kubeadm init + master joins</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">workers.yml</span>        <span class="comment"># Worker node joins</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">setup_foundation.yml</span> <span class="comment"># kubectl setup on controller</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">teardown.yml</span>       <span class="comment"># Destroy everything</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;└── <span class="dir">tasks/</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├── <span class="file">configure_network.yml</span> <span class="comment"># Netplan static IP config</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└── <span class="file">install_packages.yml</span>  <span class="comment"># containerd, kubelet, kubeadm, kubectl</span>
+</div>
+
+<!-- INVENTORY -->
+<h2 id="vars">inventory.ini — Complete Reference</h2>
+<p><code>inventory.ini</code> is the <strong>only file you need to edit</strong>. It has two parts:</p>
+<ul>
+  <li><strong>[all_nodes]</strong> — one line per VM with its IP, which host creates it, and its role</li>
+  <li><strong>[all:vars]</strong> — cluster-wide config referencing vaulted variables for credentials</li>
+</ul>
+
+<h3>Node naming</h3>
+<table>
+  <tr><th>Hostname</th><th>Meaning</th><th>Role</th></tr>
+  <tr><td><code>klb</code></td><td>Kubernetes Load Balancer</td><td>Runs HAProxy — distributes API traffic to masters</td></tr>
+  <tr><td><code>kmaster-1/2/3</code></td><td>Kubernetes Masters</td><td>Run API server, etcd, scheduler (control plane)</td></tr>
+  <tr><td><code>kworker-1..5</code></td><td>Kubernetes Workers</td><td>Run application pods (data plane)</td></tr>
+</table>
+
+<h3>Complete annotated example</h3>
+<pre><code>[all_nodes]
+klb       ansible_host=192.168.0.200 vagrant_host=192.168.0.129 vm_role=lb
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
+# ...
+
+[all:vars]
+# Credentials pulled from vault.yml
+ansible_password="{{ vault_ansible_password }}"
+ansible_become_password="{{ vault_ansible_become_password }}"
+remote_hosts="{{ vault_remote_hosts }}"
+
+# VM resource defaults per role
+vm_defaults={"lb": {"cpus": 2, "mem": "2GB", "disk": "10GB"}, "master": {"cpus": 4, "mem": "8GB", "disk": "30GB"}, "worker": {"cpus": 2, "mem": "4GB", "disk": "20GB"}}
+
+k8s_version=1.34
+pod_cidr=10.244.0.0/16
+vm_path_master=~/K8s_VMs/kmaster
+vm_path_worker=~/K8s_VMs/kworker</code></pre>
+
+<h2 id="inventory">inventory.ini — Common Scenarios</h2>
+
+<div class="callout info">
+  <strong>Moving a node to a different host</strong>
+  Change <code>vagrant_host</code> on that line only. No other files need to change.
+</div>
+
+<div class="callout info">
+  <strong>Single server — all VMs on one machine</strong>
+  Set every node to <code>vagrant_host=local</code> and remove <code>remote_hosts</code> from <code>[all:vars]</code>.
+</div>
+
+<!-- GETTING STARTED -->
+<h2 id="getting-started">Getting Started — New User Setup</h2>
+
+<h3>Step 1 — Configure inventory.ini</h3>
+<p>Open <code>inventory.ini</code> and set your Node IPs and VM placement.</p>
+
+<h3>Step 2 — Set Vault Password</h3>
+<p>Ensure <code>.vault_pass</code> contains your master key (Default: <code>Ansible12#$56</code>). Change it by re-keying the vault file.</p>
+
+<h3>Step 3 — Run deploy</h3>
+<pre><code>bash deploy.sh</code></pre>
+
+<h3>What happens when you run deploy.sh</h3>
+<table>
+  <tr><th>Phase</th><th>What happens</th><th>Time</th></tr>
+  <tr><td>Tool check</td><td>Verifies Ansible/Vagrant locally and on remote hosts. Resolves vaulted variables for pre-flight checks.</td><td>~1 min</td></tr>
+  <tr><td>VM provisioning</td><td>Runs <code>vagrant up</code> on the correct host for each missing VM. Reboots all VMs after creation.</td><td>~10 min</td></tr>
+  <tr><td>Node preparation</td><td>Sets hostnames, configures Netplan, disables swap, installs Kubernetes components via native modules.</td><td>~5 min</td></tr>
+  <tr><td>Load balancer</td><td>Installs and configures HAProxy with <code>tcp-check</code> health awareness.</td><td>~1 min</td></tr>
+  <tr><td>Control plane</td><td><code>kubeadm init</code> on kmaster-1, then joins other masters using memory-resident tokens (no temp files).</td><td>~5 min</td></tr>
+  <tr><td>Workers</td><td>Joins all worker nodes in parallel.</td><td>~2 min</td></tr>
+  <tr><td>Foundation</td><td>Securely fetches <code>admin.conf</code> and configures local <code>kubectl</code>.</td><td>~1 min</td></tr>
+</table>
+
+<h2 id="deploy">Deploying the Cluster</h2>
+<div class="steps">
+  <div class="step"><div class="step-num">1</div><div class="step-content"><h4>Install VMware Fusion</h4><p>Must be installed manually on all host machines.</p></div></div>
+  <div class="step"><div class="step-num">2</div><div class="step-content"><h4>Install Vagrant VMware plugin</h4><pre><code>vagrant plugin install vagrant-vmware-desktop</code></pre></div></div>
+  <div class="step"><div class="step-num">3</div><div class="step-content"><h4>Install sshpass</h4><pre><code>brew install hudochenkov/sshpass/sshpass</code></pre></div></div>
+  <div class="step"><div class="step-num">4</div><div class="step-content"><h4>Run deploy</h4><pre><code>bash deploy.sh</code></pre></div></div>
+</div>
+
+<!-- HOW IT WORKS -->
+<h2 id="deploy-sh">deploy.sh</h2>
+<p>The entry point. It resolves vaulted variables using <code>ansible-inventory</code> to perform prerequisite checks before triggering the playbooks.</p>
+
+<h2 id="vagrantfile">Vagrantfile</h2>
+<p>Defines all VMs. VM specs are pulled dynamically from <code>inventory.ini</code>. The admin password is pulled from the Ansible Vault during the shell provisioning phase.</p>
+
+<h2 id="site">site.yml</h2>
+<p>Master playbook. Orchestrates the sequence: VMs -> OS Prep -> LB -> Masters -> Workers -> Local kubectl.</p>
+
+<h2 id="provision">1. provision_vms.yml</h2>
+<p>Checks reachability and runs <code>vagrant up</code> locally or remotely. Uses <code>async</code> for parallel startup across multiple host machines.</p>
+
+<h2 id="prepare">2. prepare_nodes.yml</h2>
+<p>Uses native Ansible modules (<code>hostname</code>, <code>mount</code>, <code>modprobe</code>, <code>sysctl</code>) for robust configuration. Adds a cron job for periodic gratuitous ARP to ensure stable networking.</p>
+
+<h2 id="setup-lb">3. setup_lb.yml</h2>
+<p>Configures HAProxy on <code>klb</code> using the <code>blockinfile</code> module. Implements health checks for all master nodes.</p>
+
+<h2 id="masters">4. masters.yml</h2>
+<p>Bootstraps the control plane. Implementation details:</p>
+<ul>
+  <li><strong>delegate_facts</strong>: Certificates and tokens are shared in memory via kmaster-1.</li>
+  <li><strong>Idempotency</strong>: Uses the <code>stat</code> module to skip initialization if the cluster is already ready.</li>
+  <li><strong>Serial Join</strong>: Joins remaining masters one-by-one to maintain etcd consistency.</li>
+</ul>
+
+<h2 id="workers">5. workers.yml</h2>
+<p>Joins worker nodes in parallel. Fetches the join token dynamically from kmaster-1 during execution.</p>
+
+<h2 id="foundation">6. setup_foundation.yml</h2>
+<p>Uses <code>fetch</code> and <code>copy</code> to securely distribute the <code>admin.conf</code> kubeconfig. Installs the Kubernetes metrics-server.</p>
+
+<h2 id="configure-network">configure_network.yml</h2>
+<p>Writes static Netplan configuration for dual-interface VMs (NAT for internet, Bridged for cluster). Ensures the <code>kubelet</code> is configured with the correct <code>--node-ip</code>.</p>
+
+<h2 id="install-packages">install_packages.yml</h2>
+<p>Uses the <code>apt</code> module for idempotent installation. Automatically handles Kubernetes repository setup and package holding.</p>
+
+<!-- OPERATIONS -->
 <h2 id="teardown">Teardown</h2>
-<p>To safely destroy the cluster and clean up all resources:</p>
 <pre><code>bash teardown.sh</code></pre>
-<p>This script resets Kubernetes on all nodes, destroys the VMs, and cleans up your local <code>/etc/hosts</code> and <code>kubeconfig</code> files.</p>
+<p>Runs <code>kubeadm reset</code>, destroys all VMs, and cleans up your local environment (<code>/etc/hosts</code>, <code>kubeconfig</code>).</p>
+
+<h2 id="single-server">Single Server Setup</h2>
+<p>For a single-machine setup, ensure you have at least 64GB RAM and set all <code>vagrant_host</code> values to <code>local</code> in <code>inventory.ini</code>.</p>
+<table>
+  <tr><th>Node Type</th><th>vCPU</th><th>RAM</th><th>Disk</th></tr>
+  <tr><td>Load Balancer</td><td>2</td><td>2 GB</td><td>10 GB</td></tr>
+  <tr><td>Masters (x3)</td><td>4 (each)</td><td>8 GB (each)</td><td>40 GB (each)</td></tr>
+  <tr><td>Workers (x5)</td><td>2 (each)</td><td>4 GB (each)</td><td>50 GB (each)</td></tr>
+  <tr><td><strong>Total</strong></td><td><strong>26 vCPU</strong></td><td><strong>50 GB RAM</strong></td><td><strong>320 GB disk</strong></td></tr>
+</table>
 
 <h2 id="troubleshooting">Troubleshooting</h2>
 <ul>
-  <li><strong>Vault Errors</strong>: Ensure <code>.vault_pass</code> matches the encryption key of <code>vault.yml</code>.</li>
-  <li><strong>Networking</strong>: Static IPs must be free on your network. The cluster communicates over <code>eth1</code> (bridged).</li>
-  <li><strong>VMware Issues</strong>: If VMs fail to start, verify that VMware Fusion has <code>vmnet0</code> (Bridged) configured correctly.</li>
+  <li><strong>Vault Auth Failed</strong>: Check the password in <code>.vault_pass</code>.</li>
+  <li><strong>Node-IP Mismatch</strong>: Verify that <code>eth1</code> IPs match the <code>ansible_host</code> in inventory.</li>
+  <li><strong>CoreDNS Pending</strong>: Ensure Calico pods are <code>Ready</code>. This usually takes 2-3 minutes.</li>
+  <li><strong>Vagrant Underscore Error</strong>: Ensure no hostnames (like `ansible_controller`) are managed by Vagrant if they contain underscores.</li>
 </ul>
 
 </main>

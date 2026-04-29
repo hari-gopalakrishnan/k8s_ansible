@@ -422,25 +422,43 @@ kworker-1 ansible_host=192.168.0.211 vagrant_host=local vm_role=worker</code></p
   <strong>Scenario 2: Distributed (Local Mac + Remote Server)</strong>
   Perfect for balancing the load. Run the lightweight Load Balancer locally and offload heavy Master/Worker nodes to a remote machine.
   <pre style="margin-top:8px"><code>[all_nodes]
+# klb runs on your local Mac
 klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+
+# kmaster-1 runs on a remote physical server (192.168.0.129)
 kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
 
 [all:vars]
-remote_hosts={"192.168.0.129": {"user": "hari", "pass": "mypass"}}</code></pre>
+remote_hosts="{{ vault_remote_hosts }}"</code></pre>
+
+  <p style="margin-top:12px; margin-bottom:4px;">And in your encrypted <code>group_vars/all/vault.yml</code>, provide the SSH login for that <strong>Physical Server</strong>:</p>
+  <pre style="margin-top:0"><code>vault_remote_hosts:
+  "192.168.0.129": # The IP of the Physical Server
+    user: "your_ssh_user"
+    pass: "your_ssh_password"</code></pre>
 </div>
 
 <div class="callout info">
   <strong>Scenario 3: Multi-Server Cluster</strong>
   Spread your cluster across multiple physical machines to maximize resources.
   <pre style="margin-top:8px"><code>[all_nodes]
+# Runs on Physical Server A (.101)
 kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.101 vm_role=master
+
+# Runs on Physical Server B (.102)
 kmaster-2 ansible_host=192.168.0.202 vagrant_host=192.168.0.102 vm_role=master
 
 [all:vars]
-remote_hosts={
-  "192.168.0.101": {"user": "user1", "pass": "pass1"},
-  "192.168.0.102": {"user": "user2", "pass": "pass2"}
-}</code></pre>
+remote_hosts="{{ vault_remote_hosts }}"</code></pre>
+
+  <p style="margin-top:12px; margin-bottom:4px;">And in your encrypted <code>group_vars/all/vault.yml</code>, define the credentials for <strong>both Physical Servers</strong>:</p>
+  <pre style="margin-top:0"><code>vault_remote_hosts:
+  "192.168.0.101": # Physical Server A
+    user: "user_for_101"
+    pass: "pass_for_101"
+  "192.168.0.102": # Physical Server B
+    user: "user_for_102"
+    pass: "pass_for_102"</code></pre>
 </div>
 
 <!-- GETTING STARTED -->

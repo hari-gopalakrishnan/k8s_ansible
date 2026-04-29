@@ -63,15 +63,51 @@ kmaster-1 ansible_host=192.168.0.201 vagrant_host=local vm_role=master
 # ... etc
 ```
 
-### Scenario 2: Splitting VMs between local Mac and a Remote Server
-Set some nodes to `local` and others to the remote IP.
+### Scenario 2: Distributed (Local Mac + Remote Server)
+Run the Load Balancer locally and offload heavy Master nodes to a remote machine.
 ```ini
 [all_nodes]
+# klb runs on your local Mac
 klb       ansible_host=192.168.0.200 vagrant_host=local vm_role=lb
+
+# kmaster-1 runs on a remote physical server (192.168.0.129)
 kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.129 vm_role=master
 
 [all:vars]
-remote_hosts={"192.168.0.129": {"user": "mac_user", "pass": "mac_pass"}}
+remote_hosts="{{ vault_remote_hosts }}"
+```
+
+And in your encrypted `group_vars/all/vault.yml`, provide the SSH login for that **Physical Server**:
+```yaml
+vault_remote_hosts:
+  "192.168.0.129":  # The IP of the Physical Server
+    user: "your_ssh_user"
+    pass: "your_ssh_password"
+```
+
+### Scenario 3: Multi-Server Cluster
+Spread your cluster across multiple physical machines.
+```ini
+[all_nodes]
+# Runs on Physical Server A (.101)
+kmaster-1 ansible_host=192.168.0.201 vagrant_host=192.168.0.101 vm_role=master
+
+# Runs on Physical Server B (.102)
+kmaster-2 ansible_host=192.168.0.202 vagrant_host=192.168.0.102 vm_role=master
+
+[all:vars]
+remote_hosts="{{ vault_remote_hosts }}"
+```
+
+And in your encrypted `group_vars/all/vault.yml`, define the credentials for **both Physical Servers**:
+```yaml
+vault_remote_hosts:
+  "192.168.0.101": # Physical Server A
+    user: "user_for_101"
+    pass: "pass_for_101"
+  "192.168.0.102": # Physical Server B
+    user: "user_for_102"
+    pass: "pass_for_102"
 ```
 
 ## Deploy
